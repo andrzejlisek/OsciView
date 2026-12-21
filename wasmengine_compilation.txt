@@ -1,0 +1,6 @@
+emcc -O3 -std=c++20 wasmengine.cpp -o wasmengine.js \
+  -s "EXPORTED_RUNTIME_METHODS=['ccall','cwrap','stringToUTF8','UTF8ToString','lengthBytesUTF8','HEAPU8','HEAPF32']" \
+  -s "EXPORTED_FUNCTIONS=['_malloc','_free','_main','_tick','_resize','_repaint','_osci','_status','_setPlaylist','_audioControlPlay','_audioControlStop','_audioControlSeek','_audioLoadData','_setSystem','_setPanel']" \
+  -s ALLOW_MEMORY_GROWTH -s STACK_SIZE=10MB \
+  -s MODULARIZE=1 -s EXPORT_NAME=createWasmModule \
+

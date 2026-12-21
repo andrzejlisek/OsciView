@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OsciView</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Blocking panel with text PLEASE WAIT -->
+    <div id="loading-overlay">
+        <div id="loading-text">PLEASE WAIT</div>
+    </div>
+
+    <div class="container">
+        <div class="top-section">
+            <div id="canvas-container">
+                <canvas id="canvas"></canvas>
+            </div>
+        </div>
+        <div class="status-section">
+            <div id="status-label"></div>
+            <div id="status-indicator"></div>
+            <div id="status-overlay"></div>
+        </div>
+
+
+        <div class="bottom-section">
+            <!-- Panel 1: Player -->
+            <div class="panel active" id="panel1">
+                <button class="btn btn-switch" data-switch="panel6" data-panel-name="System">Player</button>
+                <button class="btn btn-nav" data-action="Prev">Prev</button>
+                <button class="btn btn-nav" data-action="StepBack">⏮︎</button>
+                <button class="btn btn-nav" data-action="First">⏪︎</button>
+                <button class="btn btn-nav" data-action="Play2">⏴︎</button>
+                <button class="btn btn-nav" data-action="Stop">⏹︎</button>
+                <button class="btn btn-nav" data-action="Play1">⏵︎</button>
+                <button class="btn btn-nav" data-action="Last">⏩︎</button>
+                <button class="btn btn-nav" data-action="StepForward">⏭︎</button>
+                <button class="btn btn-nav" data-action="Next">Next</button>
+                <button class="btn btn-switch" data-switch="panel2" data-panel-name="List">Player</button>
+            </div>
+
+            <!-- Panel 2: List -->
+            <div class="panel" id="panel2">
+                <button class="btn btn-switch" data-switch="panel1" data-panel-name="Player">List</button>
+                <button class="btn btn-nav" data-action="Prev">Prev</button>
+                <button class="btn btn-nav" data-action="Next">Next</button>
+                <button class="btn btn-action" data-action="Play1">⏵︎</button>
+                <button class="btn btn-action" data-action="Stop">⏹︎</button>
+                <button class="btn btn-action" data-action="Add">Add</button>
+                <button class="btn btn-action" data-action="Rem">Rem</button>
+                <button class="btn btn-action" data-action="MoveUp">MvUp</button>
+                <button class="btn btn-action" data-action="MoveDn">MvDn</button>
+                <button class="btn btn-action" data-action="Clear">Clear</button>
+                <button class="btn btn-switch" data-switch="panel3" data-panel-name="Item">List</button>
+            </div>
+
+            <!-- Panel 3: Item -->
+            <div class="panel" id="panel3">
+                <button class="btn btn-switch" data-switch="panel2" data-panel-name="List">Item</button>
+                <button class="btn btn-action" data-action="Smp">Smp</button>
+                <button class="btn btn-action" data-action="LR-MS">LR↔MS</button>
+                <button class="btn btn-action" data-action="L-R">L↔R</button>
+                <button class="btn btn-action" data-action="L">L</button>
+                <button class="btn btn-action" data-action="R">R</button>
+                <button class="btn btn-action" data-action="All">All</button>
+                <button class="btn btn-switch" data-switch="panel4" data-panel-name="Scope1">Item</button>
+            </div>
+
+            <!-- Panel 4: Scope1 -->
+            <div class="panel" id="panel4">
+                <button class="btn btn-switch" data-switch="panel3" data-panel-name="Item">Scope1</button>
+                <button class="btn btn-action" data-action="S-">S-</button>
+                <button class="btn btn-action" data-action="S+">S+</button>
+                <button class="btn btn-action" data-action="LB-">LB-</button>
+                <button class="btn btn-action" data-action="LB+">LB+</button>
+                <button class="btn btn-action" data-action="LW-">LW-</button>
+                <button class="btn btn-action" data-action="LW+">LW+</button>
+                <button class="btn btn-action" data-action="T-">DT-</button>
+                <button class="btn btn-action" data-action="T+">DT+</button>
+                <button class="btn btn-action" data-action="B-">TB-</button>
+                <button class="btn btn-action" data-action="B+">TB+</button>
+                <button class="btn btn-switch" data-switch="panel5" data-panel-name="Scope2">Scope1</button>
+            </div>
+
+            <!-- Panel 5: Scope2 -->
+            <div class="panel" id="panel5">
+                <button class="btn btn-switch" data-switch="panel4" data-panel-name="Scope1">Scope2</button>
+                <button class="btn btn-action" data-action="Z-">Z-</button>
+                <button class="btn btn-action" data-action="Z+">Z+</button>
+                <button class="btn btn-action" data-action="R-">AR-</button>
+                <button class="btn btn-action" data-action="R+">AR+</button>
+                <button class="btn btn-action" data-action="P-">DP-</button>
+                <button class="btn btn-action" data-action="P+">DP+</button>
+                <button class="btn btn-action" data-action="W-">W-</button>
+                <button class="btn btn-action" data-action="W+">W+</button>
+                <button class="btn btn-action" data-action="F-">F-</button>
+                <button class="btn btn-action" data-action="F+">F+</button>
+                <button class="btn btn-switch" data-switch="panel6" data-panel-name="System">Scope2</button>
+            </div>
+
+            <!-- Panel 6: System -->
+            <div class="panel" id="panel6">
+                <button class="btn btn-switch" data-switch="panel5" data-panel-name="Scope2">System</button>
+                <button class="btn btn-action" data-action="D-">Deci-</button>
+                <button class="btn btn-action" data-action="D+">Deci+</button>
+                <button class="btn btn-action" data-action="A-">Buf-</button>
+                <button class="btn btn-action" data-action="A+">Buf+</button>
+                <button class="btn btn-action" data-action="Vol-">Vol-</button>
+                <button class="btn btn-action" data-action="Vol+">Vol+</button>
+                <button class="btn btn-action" data-action="PLM">PLM</button>
+                <button class="btn btn-action" data-action="Full">Full</button>
+                <button class="btn btn-action" data-action="Reset">Reset</button>
+                <button class="btn btn-switch" data-switch="panel1" data-panel-name="Player">System</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="opengl.js"></script>
+    <script src="wasmcore.js"></script>
+    <script src="resample.js"></script>
+    <script src="audio.js"></script>
+    <script src="msg.js"></script>
+    <script src="playlist.js"></script>
+    <script>
+        const canvas = document.getElementById('canvas');
+        wasmInitGL(canvas);
+        const ctx = wasmGL;
+
+        let animationId;
+        let isRunning = false;
+        let currentPanel = 'panel1';
+        let Decimate = 2;
+        let AudioBuffer = 4096;
+        let AudioVolume = 100; // Volume in percentage, range 0-400%, step 5%
+        let PlaylistMode = 0; // Playlist mode, values 0, 1, 2 (cyclic)
+
+        // Function to handle fullscreen mode
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                // Enter fullscreen mode
+                document.documentElement.requestFullscreen().catch(err => {
+                });
+            } else {
+                // Exit fullscreen mode
+                document.exitFullscreen().catch(err => {
+                });
+            }
+        }
+
+        function resizeCanvas() {
+            const container = document.getElementById('canvas-container');
+            const dpr = window.devicePixelRatio || 1;
+
+            // Container size in physical screen pixels
+            const devW = Math.floor(container.parentElement.offsetWidth  * dpr);
+            const devH = Math.floor(container.parentElement.offsetHeight * dpr);
+
+            // Canvas buffer: 1 canvas pixel = Decimate x Decimate screen pixels
+            let w = Math.floor(devW / Decimate);
+            let h = Math.floor(devH / Decimate);
+            if (w % 2 === 0) w--;
+            if (h % 2 === 0) h--;
+            w = Math.max(1, w);
+            h = Math.max(1, h);
+
+            canvas.width  = w;
+            canvas.height = h;
+
+            // CSS size to give exactly w*Decimate physical pixels
+            canvas.style.width  = `${(w * Decimate) / dpr}px`;
+            canvas.style.height = `${(h * Decimate) / dpr}px`;
+
+            wasmResize(ctx, w, h);   // buffer dimensions, not "logical"
+        }
+
+        function adjustFontSizeUni(elemWidth, elemHeight, objText)
+        {
+            let fontSize = parseInt(objText.style.fontSize.replace("px", ""));
+            if (Number.isNaN(fontSize))
+            {
+                fontSize = Math.round(elemHeight * 0.5);
+                objText.style.fontSize = `${fontSize}px`;
+                objText.style.lineHeight = `${fontSize}px`;
+            }
+            if (objText.textContent.trim().length == 0) return;
+            
+            let textWidth = objText.scrollWidth;
+            let textHeight = objText.scrollHeight;
+            while ((textWidth <= elemWidth) && (textHeight <= elemHeight) && (fontSize < 1000))
+            {
+                fontSize = fontSize + Math.max(Math.round(elemHeight * 0.05), 1);
+                objText.style.fontSize = `${fontSize}px`;
+                objText.style.lineHeight = `${fontSize}px`;
+                textWidth = objText.scrollWidth;
+                textHeight = objText.scrollHeight;
+            }
+            while (((textWidth > elemWidth) || (textHeight > elemHeight)) && (fontSize > 1))
+            {
+                fontSize = fontSize - Math.max(Math.round(elemHeight * 0.01), 1);
+                objText.style.fontSize = `${fontSize}px`;
+                objText.style.lineHeight = `${fontSize}px`;
+                textWidth = objText.scrollWidth;
+                textHeight = objText.scrollHeight;
+            }
+            return fontSize;
+        }
+
+
+        function adjustFontSize() {
+            const bottomSection = document.querySelector('.bottom-section');
+            const panel = document.querySelector('.panel.active');
+            
+            if (bottomSection && panel) {
+                const sectionHeight = bottomSection.clientHeight;
+                const buttons = panel.querySelectorAll('.btn');
+                const numButtons = buttons.length;
+                
+                if (numButtons > 0) {
+                    const availableWidth = bottomSection.clientWidth;
+                    const buttonWidth = availableWidth / numButtons;
+                    
+                    let fontSizeX = 0;
+                    buttons.forEach(btn => {
+                        const s = adjustFontSizeUni(buttonWidth, sectionHeight, btn);
+                        if ((fontSizeX == 0) || (fontSizeX > s))
+                        {
+                            fontSizeX = s;
+                        }
+                    });
+                    buttons.forEach(btn => {
+                        btn.style.fontSize = `${fontSizeX}px`;
+                        btn.style.lineHeight = `${fontSizeX}px`;
+                    });
+                }
+            }
+        }
+
+        function adjustStatusLabelFontSize() {
+            const statusSection = document.querySelector('.status-section');
+            const statusLabel = document.getElementById('status-label');
+            
+            if (statusSection && statusLabel) {
+                const sectionWidth = statusSection.clientWidth;
+                const sectionHeight = statusSection.clientHeight;
+                adjustFontSizeUni(sectionWidth, sectionHeight, statusLabel);
+            }
+        }
+
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+            adjustFontSize();
+            adjustStatusLabelFontSize();
+        });
+
+        window.addEventListener('load', () => {
+            adjustFontSize();
+            adjustStatusLabelFontSize();
+        });
+
+        adjustFontSize();
+        adjustStatusLabelFontSize();
+
+        // Panel buttons handling
+        function switchToPanel(panelId, panelName) {
+            // Hide all panels
+            document.querySelectorAll('.panel').forEach(panel => {
+                panel.classList.remove('active');
+            });
+
+            // Show selected panel
+            const targetPanel = document.getElementById(panelId);
+            targetPanel.classList.add('active');
+            currentPanel = panelId;
+            
+            // Call wasmSetStatusPanel function with panel name
+            if (typeof wasmSetStatusPanel === 'function') {
+                wasmSetStatusPanel(panelName);
+            }
+            
+            // Adjust font size for new panel
+            adjustFontSize();
+            adjustStatusLabelFontSize();
+        }
+
+        // Add event listeners to all buttons in panels
+        document.querySelectorAll('.panel .btn').forEach(button => {
+            button.addEventListener('click', async () => {
+                const action = button.getAttribute('data-action');
+                const targetPanel = button.getAttribute('data-switch');
+                const panelName = button.getAttribute('data-panel-name');
+
+                if (targetPanel) {
+                    // Panel switching button
+                    switchToPanel(targetPanel, panelName);
+                } else if (action) {
+                    // Get panel name from panel switching button attribute
+                    let panelNameForAction = '';
+                    const panelSwitchBtn = button.parentElement.querySelector('.btn-switch');
+                    if (panelSwitchBtn) {
+                        panelNameForAction = panelSwitchBtn.getAttribute('data-panel-name');
+                    }
+                    
+                    // Playlist buttons handling (Prev, Next, Add, Rem, MoveUp, MoveDn, Smp)
+                    if (action === 'Prev') {
+                        // Check if action is allowed for Player or List panel and Prev button
+                        if (!wasmActionAllowed(panelNameForAction, 'Prev')) {
+                            return;
+                        }
+                        wasmActionBlock(true);
+                        try
+                        {
+                            // Wait for complete stop, then perform action
+                            await playlistPrev(ctx, false).catch(error => {
+                            });
+                        }
+                        finally
+                        {
+                            wasmActionBlock(false);
+                        }
+                    } else if (action === 'Next') {
+                        // Check if action is allowed for Player or List panel and Next button
+                        if (!wasmActionAllowed(panelNameForAction, 'Next')) {
+                            return;
+                        }
+                        wasmActionBlock(true);
+                        try
+                        {
+                            // Wait for complete stop, then perform action
+                            await playlistNext(ctx, false).catch(error => {
+                            });
+                        }
+                        finally
+                        {
+                            wasmActionBlock(false);
+                        }
+                    } else if (action === 'Add') {
+                        // Check if action is allowed for List panel and Add button
+                        if (!wasmActionAllowed(panelNameForAction, 'Add')) {
+                            return;
+                        }
+                        wasmActionBlock(true);
+                        try
+                        {
+                            // Wait for complete stop, then perform action
+                            await waitForAudioStop();
+                            await handleAddAction().then(items => {
+                            }).catch(error => {
+                            });
+                        }
+                        finally
+                        {
+                            wasmActionBlock(false);
+                        }
+                    } else if (action === 'Rem') {
+                        // Check if action is allowed for List panel and Rem button
+                        if (!wasmActionAllowed(panelNameForAction, 'Rem')) {
+                            return;
+                        }
+                        wasmActionBlock(true);
+                        try
+                        {
+                            // Wait for complete stop, then perform action
+                            await waitForAudioStop();
+                            await playlistRemove().then(success => {
+                            }).catch(error => {
+                            });
+                        }
+                        finally
+                        {
+                            wasmActionBlock(false);
+                        }
+                    } else if (action === 'MoveUp') {
+                        // Check if action is allowed for List panel and MoveUp button
+                        if (!wasmActionAllowed(panelNameForAction, 'MoveUp')) {
+                            return;
+                        }
+                        wasmActionBlock(true);
+                        try
+                        {
+                            // Wait for complete stop, then perform action
+                            await waitForAudioStop();
+                            await playlistMoveUp().then(success => {
+                            }).catch(error => {
+                            });
+                        }
+                        finally
+                        {
+                            wasmActionBlock(false);
+                        }
+                    } else if (action === 'MoveDn') {
+                        // Check if action is allowed for List panel and MoveDn button
+                        if (!wasmActionAllowed(panelNameForAction, 'MoveDn')) {
+                            return;
+                        }
+                        wasmActionBlock(true);
+                        try
+                        {
+                            // Wait for complete stop, then perform action
+                            await waitForAudioStop();
+                            await playlistMoveDn().then(success => {
+                            }).catch(error => {
+                            });
+                        }
+                        finally
+                        {
+                            wasmActionBlock(false);
+                        }
+                    } else if (action === 'Clear') {
+                        // Check if action is allowed for List panel and Clear button
+                        if (!wasmActionAllowed(panelNameForAction, 'Clear')) {
+                            return;
+                        }
+                        wasmActionBlock(true);
+                        try
+                        {
+                            // Wait for complete stop, then perform action
+                            await waitForAudioStop();
+                            await playlistClear().then(success => {
+                            }).catch(error => {
+                            });
+                        }
+                        finally
+                        {
+                            wasmActionBlock(false);
+                        }
+                    } else if (action === 'Smp') {
+                        // Check if action is allowed for Item panel and Smp button
+                        if (!wasmActionAllowed(panelNameForAction, 'Smp')) {
+                            return;
+                        }
+                        wasmActionBlock(true);
+                        try
+                        {
+                            // Wait for complete stop, then perform action
+                            await waitForAudioStop();
+                            playlistSmp();
+                        }
+                        finally
+                        {
+                            wasmActionBlock(false);
+                        }
+                    } else if (action === 'All') {
+                        // Check if action is allowed for Item panel and All button
+                        if (!wasmActionAllowed(panelNameForAction, 'All')) {
+                            return;
+                        }
+                        wasmActionBlock(true);
+                        try
+                        {
+                            // Wait for complete stop, then perform action
+                            await waitForAudioStop();
+                            await playlistCopyToAll();
+                        }
+                        finally
+                        {
+                            wasmActionBlock(false);
+                        }
+                    } else if (action === 'LR-MS') {
+                        // Check if action is allowed for Item panel and LR-MS button
+                        if (!wasmActionAllowed(panelNameForAction, 'LR-MS')) {
+                            return;
+                        }
+                        playlistToggleLR_MS();
+                    } else if (action === 'L-R') {
+                        // Check if action is allowed for Item panel and L-R button
+                        if (!wasmActionAllowed(panelNameForAction, 'L-R')) {
+                            return;
+                        }
+                        playlistToggleL_R();
+                    } else if (action === 'L') {
+                        // Check if action is allowed for Item panel and L button
+                        if (!wasmActionAllowed(panelNameForAction, 'L')) {
+                            return;
+                        }
+                        playlistToggleL();
+                    } else if (action === 'R') {
+                        // Check if action is allowed for Item panel and R button
+                        if (!wasmActionAllowed(panelNameForAction, 'R')) {
+                            return;
+                        }
+                        playlistToggleR();
+                    } else if (action === 'Play1') {
+                        // Check if action is allowed for Player panel and Play1 button
+                        if (!wasmActionAllowed(panelNameForAction, 'Play1')) {
+                            return;
+                        }
+                        wasmActionBlock(true);
+                        try
+                        {
+                            // Handle Play1 button
+                            const currentItem = getCurrentPlaylistItem();
+                            
+                            // Start playHandler with sample rate from playlist position
+                            await playPrepare(false);
+                            await playHandler(currentItem.samplerate, currentItem.speedFactor, ctx);
+                        }
+                        finally
+                        {
+                            wasmActionBlock(false);
+                        }
+                    } else if (action === 'Play2') {
+                        // Check if action is allowed for Player panel and Play2 button
+                        if (!wasmActionAllowed(panelNameForAction, 'Play2')) {
+                            return;
+                        }
+                        wasmActionBlock(true);
+                        try
+                        {
+                            // Handle Play2 button
+                            const currentItem = getCurrentPlaylistItem();
+                            
+                            // Start playHandler with sample rate from playlist position
+                            await playPrepare(true);
+                            await playHandler(currentItem.samplerate, currentItem.speedFactor, ctx);
+                        }
+                        finally
+                        {
+                            wasmActionBlock(false);
+                        }
+                    } else if (action === 'Stop') {
+                        // Check if action is allowed for Player panel and Stop button
+                        if (!wasmActionAllowed(panelNameForAction, 'Stop')) {
+                            return;
+                        }
+                        wasmActionBlock(true);
+                        try
+                        {
+                            // Handle Stop button
+                            await waitForAudioStop();
+                        }
+                        finally
+                        {
+                            wasmActionBlock(false);
+                        }
+                    } else if (action === 'First') {
+                        // Check if action is allowed for Player panel and First button
+                        if (!wasmActionAllowed(panelNameForAction, 'First')) {
+                            return;
+                        }
+                        // Handle First button
+                        wasmCtrlSeekBtn(-1);
+                    } else if (action === 'Last') {
+                        // Check if action is allowed for Player panel and Last button
+                        if (!wasmActionAllowed(panelNameForAction, 'Last')) {
+                            return;
+                        }
+                        // Handle Last button
+                        wasmCtrlSeekBtn(1);
+                    } else if (action === 'StepBack') {
+                        // Check if action is allowed for Player panel and StepBack button
+                        if (!wasmActionAllowed(panelNameForAction, 'StepBack')) {
+                            return;
+                        }
+                        // Handle StepBack button
+                        wasmCtrlSeekBtn(-2);
+                    } else if (action === 'StepForward') {
+                        // Check if action is allowed for Player panel and StepForward button
+                        if (!wasmActionAllowed(panelNameForAction, 'StepForward')) {
+                            return;
+                        }
+                        // Handle StepForward button
+                        wasmCtrlSeekBtn(2);
+                    } else if (action === 'D-') {
+                        // Check if action is allowed for System panel and Deci- button
+                        if (!wasmActionAllowed(panelNameForAction, 'Deci-')) {
+                            return;
+                        }
+                        if (Decimate > 1) {
+                            Decimate--;
+                            wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+                            
+                            // Save new Decimate value to IndexedDB
+                            if (typeof saveSystemSettings === 'function') {
+                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode).then(() => {
+                                }).catch(error => {
+                                });
+                            }
+                        }
+                        resizeCanvas();
+                        adjustFontSize();
+                        adjustStatusLabelFontSize();
+                    } else if (action === 'D+') {
+                        // Check if action is allowed for System panel and Deci+ button
+                        if (!wasmActionAllowed(panelNameForAction, 'Deci+')) {
+                            return;
+                        }
+                        Decimate++;
+                        wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+                        
+                        // Save new Decimate value to IndexedDB
+                        if (typeof saveSystemSettings === 'function') {
+                            await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                        resizeCanvas();
+                        adjustFontSize();
+                        adjustStatusLabelFontSize();
+                    } else if (action === 'A-') {
+                        // Check if action is allowed for System panel and Buf- button
+                        if (!wasmActionAllowed(panelNameForAction, 'Buf-')) {
+                            return;
+                        }
+                        if (AudioBuffer > 256) {
+                            const oldBuffer = AudioBuffer;
+                            AudioBuffer = Math.max(256, Math.floor(AudioBuffer / 2));
+                            wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+                            
+                            // Save new AudioBuffer value to IndexedDB
+                            if (typeof saveSystemSettings === 'function') {
+                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode).then(() => {
+                                }).catch(error => {
+                                });
+                            }
+                            
+                            // If playback/recording active, update AudioBuffer dynamically
+                            if (isPlaying) {
+                                updateAudioBuffer(oldBuffer, AudioBuffer, ctx);
+                            }
+                        }
+                    } else if (action === 'A+') {
+                        // Check if action is allowed for System panel and Buf+ button
+                        if (!wasmActionAllowed(panelNameForAction, 'Buf+')) {
+                            return;
+                        }
+                        const oldBuffer = AudioBuffer;
+                        AudioBuffer = Math.min(16384, AudioBuffer * 2);
+                        wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+                        
+                        // Save new AudioBuffer value to IndexedDB
+                        if (typeof saveSystemSettings === 'function') {
+                            await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                        
+                        // If playback/recording active, update AudioBuffer dynamically
+                        if (isPlaying) {
+                            updateAudioBuffer(oldBuffer, AudioBuffer, ctx);
+                        }
+                    } else if (action === 'Vol-') {
+                        // Check if action is allowed for System panel and Vol- button
+                        if (!wasmActionAllowed(panelNameForAction, 'Vol-')) {
+                            return;
+                        }
+                        // Decrease volume by 5%
+                        if (AudioVolume > 0) {
+                            AudioVolume = Math.max(0, AudioVolume - 5);
+                            wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+                            
+                            // Set AudioContext volume via masterGainNode
+                            if (masterGainNode) {
+                                masterGainNode.gain.value = AudioVolume / 100;
+                            }
+                            
+                            // Save new AudioVolume value to IndexedDB
+                            if (typeof saveSystemSettings === 'function') {
+                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode).then(() => {
+                                }).catch(error => {
+                                });
+                            }
+                        }
+                    } else if (action === 'Vol+') {
+                        // Check if action is allowed for System panel and Vol+ button
+                        if (!wasmActionAllowed(panelNameForAction, 'Vol+')) {
+                            return;
+                        }
+                        // Increase volume by 5%
+                        if (AudioVolume < 400) {
+                            AudioVolume = Math.min(400, AudioVolume + 5);
+                            wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+                            
+                            // Set AudioContext volume via masterGainNode
+                            if (masterGainNode) {
+                                masterGainNode.gain.value = AudioVolume / 100;
+                            }
+                            
+                            // Save new AudioVolume value to IndexedDB
+                            if (typeof saveSystemSettings === 'function') {
+                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode).then(() => {
+                                }).catch(error => {
+                                });
+                            }
+                        }
+                    } else if (action === 'Full') {
+                        // Check if action is allowed for System panel and Full button
+                        if (!wasmActionAllowed(panelNameForAction, 'Full')) {
+                            return;
+                        }
+                        // Handle Full button - toggle fullscreen mode
+                        toggleFullScreen();
+                    } else if (action === 'Reset') {
+                        // Check if action is allowed for System panel and Reset button
+                        if (!wasmActionAllowed(panelNameForAction, 'Reset')) {
+                            return;
+                        }
+                        // Wait for complete stop, then perform action
+                        await waitForAudioStop();
+                        if (confirm(MSG_CONFIRM_RESET_DATABASE)) {
+                            await resetPlaylistDatabase().then(() => {
+                                // After database deletion, reinitialize playlist
+                                initPlaylistDatabase().then(() => {
+                                    initPlaylist();
+                                });
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'Z-') {
+                        // Check if action is allowed for Scope2 panel and Z- button
+                        if (!wasmActionAllowed(panelNameForAction, 'Z-')) {
+                            return;
+                        }
+                        // Handle Z- button
+                        const result = wasmOsci("Z", -1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'Z+') {
+                        // Check if action is allowed for Scope2 panel and Z+ button
+                        if (!wasmActionAllowed(panelNameForAction, 'Z+')) {
+                            return;
+                        }
+                        // Handle H+ button
+                        const result = wasmOsci("Z", 1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'R-') {
+                        // Check if action is allowed for Scope2 panel and R- button
+                        if (!wasmActionAllowed(panelNameForAction, 'R-')) {
+                            return;
+                        }
+                        // Handle R- button
+                        const result = wasmOsci("R", -1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'R+') {
+                        // Check if action is allowed for Scope2 panel and R+ button
+                        if (!wasmActionAllowed(panelNameForAction, 'R+')) {
+                            return;
+                        }
+                        // Handle R+ button
+                        const result = wasmOsci("R", 1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'LB-') {
+                        // Check if action is allowed for Scope1 panel and LB- button
+                        if (!wasmActionAllowed(panelNameForAction, 'LB-')) {
+                            return;
+                        }
+                        // Handle LB- button
+                        const result = wasmOsci("LB", -1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'LB+') {
+                        // Check if action is allowed for Scope1 panel and LB+ button
+                        if (!wasmActionAllowed(panelNameForAction, 'LB+')) {
+                            return;
+                        }
+                        // Handle LB+ button
+                        const result = wasmOsci("LB", 1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'LW-') {
+                        // Check if action is allowed for Scope1 panel and LW- button
+                        if (!wasmActionAllowed(panelNameForAction, 'LW-')) {
+                            return;
+                        }
+                        // Handle LW- button
+                        const result = wasmOsci("LW", -1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'LW+') {
+                        // Check if action is allowed for Scope1 panel and LW+ button
+                        if (!wasmActionAllowed(panelNameForAction, 'LW+')) {
+                            return;
+                        }
+                        // Handle LW+ button
+                        const result = wasmOsci("LW", 1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'T-') {
+                        // Check if action is allowed for Scope1 panel and T- button
+                        if (!wasmActionAllowed(panelNameForAction, 'T-')) {
+                            return;
+                        }
+                        // Handle T- button
+                        const result = wasmOsci("T", -1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'T+') {
+                        // Check if action is allowed for Scope1 panel and T+ button
+                        if (!wasmActionAllowed(panelNameForAction, 'T+')) {
+                            return;
+                        }
+                        // Handle T+ button
+                        const result = wasmOsci("T", 1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'F-') {
+                        // Check if action is allowed for Scope2 panel and F- button
+                        if (!wasmActionAllowed(panelNameForAction, 'F-')) {
+                            return;
+                        }
+                        // Handle F- button
+                        const result = wasmOsci("F", -1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'F+') {
+                        // Check if action is allowed for Scope2 panel and F+ button
+                        if (!wasmActionAllowed(panelNameForAction, 'F+')) {
+                            return;
+                        }
+                        // Handle F+ button
+                        const result = wasmOsci("F", 1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'P-') {
+                        // Check if action is allowed for Scope2 panel and P- button
+                        if (!wasmActionAllowed(panelNameForAction, 'P-')) {
+                            return;
+                        }
+                        // Handle P- button
+                        const result = wasmOsci("P", -1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'P+') {
+                        // Check if action is allowed for Scope2 panel and P+ button
+                        if (!wasmActionAllowed(panelNameForAction, 'P+')) {
+                            return;
+                        }
+                        // Handle P+ button
+                        const result = wasmOsci("P", 1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'W-') {
+                        // Check if action is allowed for Scope2 panel and W- button
+                        if (!wasmActionAllowed(panelNameForAction, 'W-')) {
+                            return;
+                        }
+                        // Handle W- button
+                        const result = wasmOsci("W", -1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'W+') {
+                        // Check if action is allowed for Scope2 panel and W+ button
+                        if (!wasmActionAllowed(panelNameForAction, 'W+')) {
+                            return;
+                        }
+                        // Handle W+ button
+                        const result = wasmOsci("W", 1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'S-') {
+                        // Check if action is allowed for Scope1 panel and S- button
+                        if (!wasmActionAllowed(panelNameForAction, 'S-')) {
+                            return;
+                        }
+                        // Handle S- button
+                        const result = wasmOsci("S", -1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                    } else if (action === 'S+') {
+                        // Check if action is allowed for Scope1 panel and S+ button
+                        if (!wasmActionAllowed(panelNameForAction, 'S+')) {
+                            return;
+                        }
+                        // Handle S+ button
+                        const result = wasmOsci("S", 1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                     } else if (action === 'B-') {
+                        // Check if action is allowed for Scope1 panel and B- button
+                        if (!wasmActionAllowed(panelNameForAction, 'B-')) {
+                            return;
+                        }
+                        // Handle B- button
+                        const result = wasmOsci("B", -1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                     } else if (action === 'B+') {
+                        // Check if action is allowed for Scope1 panel and B+ button
+                        if (!wasmActionAllowed(panelNameForAction, 'B+')) {
+                            return;
+                        }
+                        // Handle B+ button
+                        const result = wasmOsci("B", 1);
+                        if (result && typeof saveGlobalOsciInfo === 'function') {
+                            saveGlobalOsciInfo(result).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                     } else if (action === 'PLM') {
+                        // Check if action is allowed for System panel and PLM button
+                        if (!wasmActionAllowed(panelNameForAction, 'PLM')) {
+                            return;
+                        }
+                        // Handle PLM button - cyclic change of PlaylistMode: 0, 1, 2
+                        PlaylistMode = (PlaylistMode + 1) % 3;
+                        wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+
+                        // Save new PlaylistMode value to IndexedDB
+                        if (typeof saveSystemSettings === 'function') {
+                            await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode).then(() => {
+                            }).catch(error => {
+                            });
+                        }
+                     } else {
+                        // Remaining buttons
+                    }
+                }
+            });
+        });
+
+        // Initialization after page start - simulates WebAssembly module loading
+        wasmInit(async function() {
+            // Wait for IndexedDB database to open
+            const dbInitialized = await initPlaylistDatabase();
+            
+            // Initialize playlist with "Live audio" position after database opens
+            await initPlaylist();
+            
+            // Restore System Panel settings from IndexedDB (Decimate, AudioBuffer, AudioVolume, PlaylistMode)
+            if (typeof getSystemSettings === 'function') {
+                const systemSettings = await getSystemSettings();
+                if (systemSettings !== null) {
+                    
+                    // Restore Decimate, AudioBuffer, AudioVolume, and PlaylistMode values
+                    Decimate = systemSettings.decimate;
+                    AudioBuffer = systemSettings.audioBuffer;
+                    AudioVolume = systemSettings.audioVolume;
+                    PlaylistMode = systemSettings.playlistMode;
+                    
+                }
+            }
+            
+            // After both operations complete (WebAssembly and IndexedDB):
+            // Read global info from database and call wasmOsci
+            if (typeof getGlobalOsciInfo === 'function') {
+                const globalInfo = await getGlobalOsciInfo();
+                if (globalInfo !== null) {
+                    const result = wasmOsci(globalInfo, 0);
+                    
+                    // Save wasmOsci result to database
+                    if (result && typeof saveGlobalOsciInfo === 'function') {
+                        await saveGlobalOsciInfo(result).then(() => {
+                        }).catch(error => {
+                        });
+                    }
+                }
+                else {
+                    const result = wasmOsci("?", 0);
+                }
+            }
+            
+            // Usuwanie panelu blokującego po zakończeniu obu operacji (WebAssembly i IndexedDB)
+            const loadingOverlay = document.getElementById('loading-overlay');
+            if (loadingOverlay) {
+                loadingOverlay.style.opacity = '0';
+                loadingOverlay.style.transition = 'opacity 0.3s ease-out';
+                setTimeout(() => {
+                    loadingOverlay.remove();
+                }, 300);
+            }
+            
+            // Wywołaj wasmSetStatusPanel z domyślną nazwą panelu "Player" po inicjalizacji
+            if (typeof wasmSetStatusPanel === 'function') {
+                wasmSetStatusPanel('Player');
+            }
+            
+            // Pierwsze wywołanie resizeCanvas po załadowaniu (oblicza wymiary z Decimate i nieparzystością)
+            wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+            resizeCanvas();
+            
+            // Start timer odświeżającego status co pół sekundy
+            const statusLabel = document.getElementById('status-label');
+            const statusIndicator = document.getElementById('status-indicator');
+            const statusSection = document.querySelector('.status-section');
+
+            // Obsługa kliknięcia na pasku statusu
+            statusSection.addEventListener('click', (event) => {
+                // Pobierz szerokość paska w pikselach
+                const sectionRect = statusSection.getBoundingClientRect();
+                const barSize = sectionRect.width;
+
+                // Oblicz margines (0.5% szerokości paska)
+                const margines = 0.005 * barSize;
+
+                // Oblicz pozycję kliknięcia względem lewej krawędzi paska
+                const clickX = event.clientX - sectionRect.left;
+
+                // Określ trzy obszary:
+                // Obszar 1 (lewy): od 0 do margines -> wynik 0
+                // Obszar 2 (prawy): od barSize - margines do barSize -> wynik 1000
+                // Obszar 3 (środkowy): od margines do barSize - margines -> wynik proporcjonalny 0-1000
+
+                let newPos;
+
+                if (clickX < margines) {
+                    // Kliknięcie w lewym obszarze marginesu
+                    newPos = 0;
+                } else if (clickX >= barSize - margines) {
+                    // Kliknięcie w prawym obszarze marginesu
+                    newPos = 1000;
+                } else {
+                    // Kliknięcie w obszarze środkowym - oblicz proporcjonalnie
+                    const middleAreaLength = (barSize - margines) - margines;
+                    const relativePosition = clickX - margines;
+                    newPos = Math.round((relativePosition / middleAreaLength) * 1000);
+                }
+
+                // Uruchom funkcję wasmCtrlSeekBar z aktualną pozycją wskaźnika i pozycją kliknięcia
+                wasmCtrlSeekBar(currentIndicatorPosition, newPos);
+            });
+
+            // Zmienna przechowująca aktualną pozycję wskaźnika
+            let currentIndicatorPosition = -1;
+
+            function updateStatusIndicator(statusText) {
+                // Szukaj pierwszego przecinka
+                const commaIndex = statusText.indexOf(',');
+                const statusLabel_textContent_ = statusLabel.textContent;
+
+                // Jeśli nie ma przecinka, ukryj wskaźnik i pokaż cały tekst
+                if (commaIndex === -1) {
+                    statusIndicator.style.display = 'none';
+                    currentIndicatorPosition = -1;
+                    statusLabel.textContent = statusText;
+                    if (statusLabel_textContent_ != statusLabel.textContent) { adjustStatusLabelFontSize(); }
+                    return;
+                }
+
+                // Pobierz fragment przed pierwszym przecinkiem
+                const numberPart = statusText.substring(0, commaIndex);
+
+                // Spróbuj przekształcić na liczbę
+                const number = parseInt(numberPart, 10);
+
+                // Sprawdź czy jest poprawna liczba z zakresu 0-1000
+                if (isNaN(number) || number < 0 || number > 1000) {
+                    statusIndicator.style.display = 'none';
+                    currentIndicatorPosition = -1;
+                    statusLabel.textContent = statusText.substring(commaIndex + 1);
+                    if (statusLabel_textContent_ != statusLabel.textContent) { adjustStatusLabelFontSize(); }
+                    return;
+                }
+
+                // Liczba jest poprawna - pokaż wskaźnik i tekst po przecinku
+                statusIndicator.style.display = 'block';
+                currentIndicatorPosition = number;
+                statusLabel.textContent = statusText.substring(commaIndex + 1);
+                if (statusLabel_textContent_ != statusLabel.textContent) { adjustStatusLabelFontSize(); }
+
+                // Oblicz pozycję (liczba 0 = lewa krawędź, 500 = środek, 1000 = prawa krawędź)
+                // Pozycja w procentach szerokości okna: przesunięcie o 1% dla 10 jednostek
+                // Dla liczby 1000 wskaźnik będzie w pozycji 99% (jak obecnie dla 990)
+                const positionPercent = (number / 1000) * 99;
+                statusIndicator.style.left = positionPercent + '%';
+            }
+
+            setInterval(() => {
+                const statusText = wasmGetStatus();
+                updateStatusIndicator(statusText);
+            }, 200);
+            wasmActionBlock(false);
+        });
+    </script>
+</body>
+</html>
