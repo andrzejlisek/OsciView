@@ -647,13 +647,10 @@
                         }
                         // Decrease volume by 5%
                         if (AudioVolume > 0) {
+                            const AudioVolume0 = AudioVolume;
                             AudioVolume = Math.max(0, AudioVolume - 5);
                             wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
-                            
-                            // Set AudioContext volume via masterGainNode
-                            if (masterGainNode) {
-                                masterGainNode.gain.value = AudioVolume / 100;
-                            }
+                            updateAudioVolume(AudioVolume0, AudioVolume);
                             
                             // Save new AudioVolume value to IndexedDB
                             if (typeof saveSystemSettings === 'function') {
@@ -669,13 +666,10 @@
                         }
                         // Increase volume by 5%
                         if (AudioVolume < 400) {
+                            const AudioVolume0 = AudioVolume;
                             AudioVolume = Math.min(400, AudioVolume + 5);
                             wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
-                            
-                            // Set AudioContext volume via masterGainNode
-                            if (masterGainNode) {
-                                masterGainNode.gain.value = AudioVolume / 100;
-                            }
+                            updateAudioVolume(AudioVolume0, AudioVolume);
                             
                             // Save new AudioVolume value to IndexedDB
                             if (typeof saveSystemSettings === 'function') {
