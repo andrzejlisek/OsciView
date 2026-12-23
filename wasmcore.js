@@ -93,9 +93,9 @@ function wasmCtrlSeekBtn(seekType)
     wasmModule._audioControlSeek(seekType, 0);
 }
 
-function wasmSystem(sysDecimate, sysAudioBuffer, sysVolume, sysPlaylistMode)
+function wasmSystem(sysDecimate, sysAudioBuffer, sysVolume, sysPlaylistMode, sysBank)
 {
-    wasmModule._setSystem(sysDecimate, sysAudioBuffer, sysVolume, sysPlaylistMode);
+    wasmModule._setSystem(sysDecimate, sysAudioBuffer, sysVolume, sysPlaylistMode, sysBank);
 }
 
 function wasmOsci(op, n)
@@ -255,7 +255,7 @@ async function wasmSetStatusPlaylist(itemIndex, itemCount, itemName, itemSampler
     const workHashP = wasmModule._malloc(workHashL);
     wasmModule.stringToUTF8(workHash, workHashP, workHashL);
     wasmModule.stringToUTF8(itemName, itemNameP, itemNameL);
-    wasmAudioChunkSize = wasmModule._setPlaylist(itemIndex, itemCount, itemNameP, itemSamplerate, itemSpeedFactor, itemAttrib, workHashP, wasmCurrentAudLen);
+    wasmAudioChunkSize = wasmModule._setPlaylist(ListBank, itemIndex, itemCount, itemNameP, itemSamplerate, itemSpeedFactor, itemAttrib, workHashP, wasmCurrentAudLen);
     wasmModule._free(workHashP);
     wasmModule._free(itemNameP);
 }

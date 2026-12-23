@@ -38,39 +38,57 @@
                 <button class="btn btn-nav" data-action="Last">⏩︎</button>
                 <button class="btn btn-nav" data-action="StepForward">⏭︎</button>
                 <button class="btn btn-nav" data-action="Next">Next</button>
-                <button class="btn btn-switch" data-switch="panel2" data-panel-name="List">Player</button>
+                <button class="btn btn-switch" data-switch="panel2" data-panel-name="Item">Player</button>
             </div>
 
-            <!-- Panel 2: List -->
+            <!-- Panel 2: Item -->
             <div class="panel" id="panel2">
-                <button class="btn btn-switch" data-switch="panel1" data-panel-name="Player">List</button>
+                <button class="btn btn-switch" data-switch="panel1" data-panel-name="Player">Item</button>
                 <button class="btn btn-nav" data-action="Prev">Prev</button>
                 <button class="btn btn-nav" data-action="Next">Next</button>
-                <button class="btn btn-action" data-action="Play1">⏵︎</button>
-                <button class="btn btn-action" data-action="Stop">⏹︎</button>
-                <button class="btn btn-action" data-action="Add">Add</button>
-                <button class="btn btn-action" data-action="Rem">Rem</button>
-                <button class="btn btn-action" data-action="MoveUp">MvUp</button>
-                <button class="btn btn-action" data-action="MoveDn">MvDn</button>
-                <button class="btn btn-action" data-action="Clear">Clear</button>
-                <button class="btn btn-switch" data-switch="panel3" data-panel-name="Item">List</button>
-            </div>
-
-            <!-- Panel 3: Item -->
-            <div class="panel" id="panel3">
-                <button class="btn btn-switch" data-switch="panel2" data-panel-name="List">Item</button>
+                <button class="btn btn-nav" data-action="PlayStop">⏵︎/⏹︎</button>
                 <button class="btn btn-action" data-action="Smp">Smp</button>
                 <button class="btn btn-action" data-action="LR-MS">LR↔MS</button>
                 <button class="btn btn-action" data-action="L-R">L↔R</button>
                 <button class="btn btn-action" data-action="L">L</button>
                 <button class="btn btn-action" data-action="R">R</button>
                 <button class="btn btn-action" data-action="All">All</button>
-                <button class="btn btn-switch" data-switch="panel4" data-panel-name="Scope1">Item</button>
+                <button class="btn btn-switch" data-switch="panel3" data-panel-name="List">Item</button>
+            </div>
+
+            <!-- Panel 3: List -->
+            <div class="panel" id="panel3">
+                <button class="btn btn-switch" data-switch="panel2" data-panel-name="Item">List</button>
+                <button class="btn btn-nav" data-action="Prev">Prev</button>
+                <button class="btn btn-nav" data-action="Next">Next</button>
+                <button class="btn btn-nav" data-action="PlayStop">⏵︎/⏹︎</button>
+                <button class="btn btn-action" data-action="MoveUp">MvUp</button>
+                <button class="btn btn-action" data-action="MoveDn">MvDn</button>
+                <button class="btn btn-action" data-action="Add">Add</button>
+                <button class="btn btn-action" data-action="Rem">Rem</button>
+                <button class="btn btn-action" data-action="Clear">Clear</button>
+                <button class="btn btn-switch" data-switch="panel3b" data-panel-name="Bank">List</button>
+            </div>
+
+            <!-- Panel 3b: Bank -->
+            <div class="panel" id="panel3b">
+                <button class="btn btn-switch" data-switch="panel3" data-panel-name="List">Bank</button>
+                <button class="btn btn-action" data-action="Bank0">0</button>
+                <button class="btn btn-action" data-action="Bank1">1</button>
+                <button class="btn btn-action" data-action="Bank2">2</button>
+                <button class="btn btn-action" data-action="Bank3">3</button>
+                <button class="btn btn-action" data-action="Bank4">4</button>
+                <button class="btn btn-action" data-action="Bank5">5</button>
+                <button class="btn btn-action" data-action="Bank6">6</button>
+                <button class="btn btn-action" data-action="Bank7">7</button>
+                <button class="btn btn-action" data-action="Bank8">8</button>
+                <button class="btn btn-action" data-action="Bank9">9</button>
+                <button class="btn btn-switch" data-switch="panel4" data-panel-name="Scope1">Bank</button>
             </div>
 
             <!-- Panel 4: Scope1 -->
             <div class="panel" id="panel4">
-                <button class="btn btn-switch" data-switch="panel3" data-panel-name="Item">Scope1</button>
+                <button class="btn btn-switch" data-switch="panel3b" data-panel-name="Bank">Scope1</button>
                 <button class="btn btn-action" data-action="S-">S-</button>
                 <button class="btn btn-action" data-action="S+">S+</button>
                 <button class="btn btn-action" data-action="LB-">LB-</button>
@@ -135,6 +153,7 @@
         let AudioBuffer = 4096;
         let AudioVolume = 100; // Volume in percentage, range 0-400%, step 5%
         let PlaylistMode = 0; // Playlist mode, values 0, 1, 2 (cyclic)
+        let ListBank = 0; // Bank selection, values 0-9
 
         // Function to handle fullscreen mode
         function toggleFullScreen() {
@@ -282,6 +301,31 @@
             // Adjust font size for new panel
             adjustFontSize();
             adjustStatusLabelFontSize();
+        }
+
+        async function btnSetBank(panelNameForAction, n)
+        {
+            if (!wasmActionAllowed(panelNameForAction, 'Bank' + n)) {
+                return;
+            }
+            wasmActionBlock(true);
+            try
+            {
+                // Wait for complete stop, then perform action
+                await waitForAudioStop();
+                await setBank(ListBank, n);
+                ListBank = n;
+                wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank);
+                if (typeof saveSystemSettings === 'function') {
+                    await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
+                    }).catch(error => {
+                    });
+                }
+            }
+            finally
+            {
+                wasmActionBlock(false);
+            }
         }
 
         // Add event listeners to all buttons in panels
@@ -562,6 +606,32 @@
                         }
                         // Handle StepForward button
                         wasmCtrlSeekBtn(2);
+                    } else if (action === 'PlayStop') {
+                        if (!wasmActionAllowed(panelNameForAction, 'PlayStop')) {
+                            return;
+                        }
+                        wasmActionBlock(true);
+                        try
+                        {
+                            if (isPlaying)
+                            {
+                                // Handle Stop button
+                                await waitForAudioStop();
+                            }
+                            else
+                            {
+                                // Handle Play1 button
+                                const currentItem = getCurrentPlaylistItem();
+                                
+                                // Start playHandler with sample rate from playlist position
+                                await playPrepare(false);
+                                await playHandler(currentItem.samplerate, currentItem.speedFactor, ctx);
+                            }
+                        }
+                        finally
+                        {
+                            wasmActionBlock(false);
+                        }
                     } else if (action === 'D-') {
                         // Check if action is allowed for System panel and Deci- button
                         if (!wasmActionAllowed(panelNameForAction, 'Deci-')) {
@@ -569,11 +639,11 @@
                         }
                         if (Decimate > 1) {
                             Decimate--;
-                            wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+                            wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank);
                             
                             // Save new Decimate value to IndexedDB
                             if (typeof saveSystemSettings === 'function') {
-                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode).then(() => {
+                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
                                 }).catch(error => {
                                 });
                             }
@@ -587,11 +657,11 @@
                             return;
                         }
                         Decimate++;
-                        wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+                        wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank);
                         
                         // Save new Decimate value to IndexedDB
                         if (typeof saveSystemSettings === 'function') {
-                            await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode).then(() => {
+                            await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
                             }).catch(error => {
                             });
                         }
@@ -606,11 +676,11 @@
                         if (AudioBuffer > 256) {
                             const oldBuffer = AudioBuffer;
                             AudioBuffer = Math.max(256, Math.floor(AudioBuffer / 2));
-                            wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+                            wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank);
                             
                             // Save new AudioBuffer value to IndexedDB
                             if (typeof saveSystemSettings === 'function') {
-                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode).then(() => {
+                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
                                 }).catch(error => {
                                 });
                             }
@@ -627,11 +697,11 @@
                         }
                         const oldBuffer = AudioBuffer;
                         AudioBuffer = Math.min(16384, AudioBuffer * 2);
-                        wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+                        wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank);
                         
                         // Save new AudioBuffer value to IndexedDB
                         if (typeof saveSystemSettings === 'function') {
-                            await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode).then(() => {
+                            await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
                             }).catch(error => {
                             });
                         }
@@ -649,12 +719,12 @@
                         if (AudioVolume > 0) {
                             const AudioVolume0 = AudioVolume;
                             AudioVolume = Math.max(0, AudioVolume - 5);
-                            wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+                            wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank);
                             updateAudioVolume(AudioVolume0, AudioVolume);
                             
                             // Save new AudioVolume value to IndexedDB
                             if (typeof saveSystemSettings === 'function') {
-                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode).then(() => {
+                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
                                 }).catch(error => {
                                 });
                             }
@@ -668,12 +738,12 @@
                         if (AudioVolume < 400) {
                             const AudioVolume0 = AudioVolume;
                             AudioVolume = Math.min(400, AudioVolume + 5);
-                            wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+                            wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank);
                             updateAudioVolume(AudioVolume0, AudioVolume);
                             
                             // Save new AudioVolume value to IndexedDB
                             if (typeof saveSystemSettings === 'function') {
-                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode).then(() => {
+                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
                                 }).catch(error => {
                                 });
                             }
@@ -917,7 +987,7 @@
                             }).catch(error => {
                             });
                         }
-                     } else if (action === 'B-') {
+                    } else if (action === 'B-') {
                         // Check if action is allowed for Scope1 panel and B- button
                         if (!wasmActionAllowed(panelNameForAction, 'B-')) {
                             return;
@@ -929,7 +999,7 @@
                             }).catch(error => {
                             });
                         }
-                     } else if (action === 'B+') {
+                    } else if (action === 'B+') {
                         // Check if action is allowed for Scope1 panel and B+ button
                         if (!wasmActionAllowed(panelNameForAction, 'B+')) {
                             return;
@@ -941,46 +1011,70 @@
                             }).catch(error => {
                             });
                         }
-                     } else if (action === 'PLM') {
+                    } else if (action === 'PLM') {
                         // Check if action is allowed for System panel and PLM button
                         if (!wasmActionAllowed(panelNameForAction, 'PLM')) {
                             return;
                         }
                         // Handle PLM button - cyclic change of PlaylistMode: 0, 1, 2
                         PlaylistMode = (PlaylistMode + 1) % 3;
-                        wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+                        wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank);
 
                         // Save new PlaylistMode value to IndexedDB
                         if (typeof saveSystemSettings === 'function') {
-                            await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode).then(() => {
+                            await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
                             }).catch(error => {
                             });
                         }
-                     } else {
+                    } else if (action === 'Bank0') {
+                        await btnSetBank(panelNameForAction, 0);
+                    } else if (action === 'Bank1') {
+                        await btnSetBank(panelNameForAction, 1);
+                    } else if (action === 'Bank2') {
+                        await btnSetBank(panelNameForAction, 2);
+                    } else if (action === 'Bank3') {
+                        await btnSetBank(panelNameForAction, 3);
+                    } else if (action === 'Bank4') {
+                        await btnSetBank(panelNameForAction, 4);
+                    } else if (action === 'Bank5') {
+                        await btnSetBank(panelNameForAction, 5);
+                    } else if (action === 'Bank6') {
+                        await btnSetBank(panelNameForAction, 6);
+                    } else if (action === 'Bank7') {
+                        await btnSetBank(panelNameForAction, 7);
+                    } else if (action === 'Bank8') {
+                        await btnSetBank(panelNameForAction, 8);
+                    } else if (action === 'Bank9') {
+                        await btnSetBank(panelNameForAction, 9);
+                    } else {
                         // Remaining buttons
                     }
                 }
             });
         });
 
+        function isUnDef(val, def)
+        {
+            if (typeof val === "undefined") return def;
+            return val;
+        }
+
         // Initialization after page start - simulates WebAssembly module loading
         wasmInit(async function() {
-            // Wait for IndexedDB database to open
-            const dbInitialized = await initPlaylistDatabase();
-            
-            // Initialize playlist with "Live audio" position after database opens
+            // Initialize playlist (including database initialization)
             await initPlaylist();
             
-            // Restore System Panel settings from IndexedDB (Decimate, AudioBuffer, AudioVolume, PlaylistMode)
+            // Restore System Panel settings from IndexedDB (Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank)
             if (typeof getSystemSettings === 'function') {
                 const systemSettings = await getSystemSettings();
                 if (systemSettings !== null) {
                     
-                    // Restore Decimate, AudioBuffer, AudioVolume, and PlaylistMode values
-                    Decimate = systemSettings.decimate;
-                    AudioBuffer = systemSettings.audioBuffer;
-                    AudioVolume = systemSettings.audioVolume;
-                    PlaylistMode = systemSettings.playlistMode;
+                    // Restore Decimate, AudioBuffer, AudioVolume, PlaylistMode, and ListBank values
+                    Decimate = isUnDef(systemSettings.decimate, 2);
+                    AudioBuffer = isUnDef(systemSettings.audioBuffer, 4096);
+                    AudioVolume = isUnDef(systemSettings.audioVolume, 100);
+                    PlaylistMode = isUnDef(systemSettings.playlistMode, 0);
+                    ListBank = isUnDef(systemSettings.listBank, 0);
                     
                 }
             }
@@ -1020,7 +1114,8 @@
             }
             
             // Pierwsze wywołanie resizeCanvas po załadowaniu (oblicza wymiary z Decimate i nieparzystością)
-            wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode);
+            await setBank(-1, ListBank);
+            wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank);
             resizeCanvas();
             
             // Start timer odświeżającego status co pół sekundy

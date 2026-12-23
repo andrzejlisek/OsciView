@@ -70,6 +70,11 @@ const MSG_AUDIO_RECORDING_ERROR = 'Recording error:\n%1';
 const MSG_AUDIO_PLAYBACK_ERROR = 'Playback error:\n%1';
 
 /**
+ * Error message for removing single item
+ */
+const MSG_ALERT_REMOVE_SINGLE = 'The list must have at least one item';
+
+/**
  * Confirmation message for removing all files from the playlist
  */
 const MSG_CONFIRM_CLEAR_PLAYLIST = 'Are you sure you want to remove all files from the playlist? Only "Live audio" item will remain.';
@@ -109,6 +114,16 @@ const MSG_ALERT_FILE_PICKER_CLICK_REQUIRED = 'File selection window requires a f
  * Confirmation message for loading a folder
  */
 const MSG_CONFIRM_LOAD_FOLDER = 'Do you want to load the folder instead of files?';
+
+/**
+ * Confirmation message for loading files
+ */
+const MSG_CONFIRM_LOAD_FILES = 'Do you want to load files?';
+
+/**
+ * Confirmation message for adding Live audio
+ */
+const MSG_CONFIRM_ADD_LIVE_AUDIO = 'Do you want to add Live audio?';
 
 /**
  * Message template for failed file addition to playlist
@@ -245,6 +260,8 @@ if (typeof window !== 'undefined') {
   window.MSG_ALERT_INVALID_ATTRIB = MSG_ALERT_INVALID_ATTRIB;
   window.MSG_ALERT_FILE_PICKER_CLICK_REQUIRED = MSG_ALERT_FILE_PICKER_CLICK_REQUIRED;
   window.MSG_CONFIRM_LOAD_FOLDER = MSG_CONFIRM_LOAD_FOLDER;
+  window.MSG_CONFIRM_LOAD_FILES = MSG_CONFIRM_LOAD_FILES;
+  window.MSG_CONFIRM_ADD_LIVE_AUDIO = MSG_CONFIRM_ADD_LIVE_AUDIO;
   window.MSG_ALERT_FILE_ADD_FAILED = MSG_ALERT_FILE_ADD_FAILED;
   window.MSG_ALERT_FILE_REMOVE_FAILED = MSG_ALERT_FILE_REMOVE_FAILED;
   window.MSG_ALERT_FILE_ADD_SUCCESS = MSG_ALERT_FILE_ADD_SUCCESS;

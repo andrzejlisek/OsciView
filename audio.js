@@ -67,7 +67,7 @@ async function playHandler(sampleRate, speedFactor, ctx) {
     isAudioLoopActive = true;
 
     // Operation mode: first playlist position = recording, other = playback
-    if (currentPlaylistIndex === 0) {
+    if (isLiveAudio(playlist[currentPlaylistIndex].hash)) {
         // Recording mode (first position - "Live audio")
         isRecordingMode = true;
     } else {

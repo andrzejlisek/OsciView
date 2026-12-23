@@ -137,8 +137,7 @@ static int tickDecayBoundYmin = 0;
 static int tickDecayBoundYmax = 0;
 
 static int playlistStop = false;
-
-
+static int playlistBank = -1;
 
 
 
@@ -379,7 +378,7 @@ void osciUpdateParams()
 
 constexpr int statusBarSize = 1000;
 int statusBarNumber = 0;
-static char statusBar[5][1000];
+static char statusBar[6][1000];
 bool statusBarActive = true;
 
 int statusBarTimeOffset = 0;
@@ -1253,11 +1252,13 @@ extern "C"
         return statusBuffer;
     }
 
-    void setSystem(int sysDecimate, int sysAudioBuffer, int sysVolume, int sysPlaylistMode)
+    void setSystem(int sysDecimate, int sysAudioBuffer, int sysVolume, int sysPlaylistMode, int sysBank)
     {
+        playlistBank = sysBank;
         const char * plmStr = (sysPlaylistMode == 0) ? "Loop" : ((sysPlaylistMode == 1) ? "Forward" : "Backward");
         playlistStop = (sysPlaylistMode > 0);
         std::snprintf(statusBar[3], statusBarSize, "0000,Decimate=%d Buffer=%d Volume=%d PLM=%s", sysDecimate, sysAudioBuffer, sysVolume, plmStr);
+        std::snprintf(statusBar[5], statusBarSize, "0000,Bank=%d", sysBank);
     }
 
     void setPanel(const char * name)
@@ -1289,20 +1290,20 @@ extern "C"
     {
         if (liveMsg)
         {
-            std::snprintf(statusBar[0], statusBarSize, "0000,%d/%d. %s", itemIndex, itemCount, itemName);
+            std::snprintf(statusBar[0], statusBarSize, "0000,%d:%d/%d. %s", playlistBank, itemIndex, itemCount, itemName);
             return;
         }
         if (loadingMsg)
         {
-            std::snprintf(statusBar[0], statusBarSize, "0000,%d/%d. [reading] %s", itemIndex, itemCount, itemName);
+            std::snprintf(statusBar[0], statusBarSize, "0000,%d:%d/%d. [reading] %s", playlistBank, itemIndex, itemCount, itemName);
             return;
         }
         int lengthInSeconds = samplerate ? lengthInSamples / samplerate : 0;
         if (lengthInSeconds >= 600)
         {
             statusBarTime10Mins = true;
-            std::snprintf(statusBar[0], statusBarSize, "0000,%d/%d. [00:00|~~:~~] %s", itemIndex, itemCount, itemName);
-            statusBarTimeOffset = 11;
+            std::snprintf(statusBar[0], statusBarSize, "0000,%d:%d/%d. [00:00|~~:~~] %s", playlistBank, itemIndex, itemCount, itemName);
+            statusBarTimeOffset = 13;
             if (itemIndex >= 10) statusBarTimeOffset++;
             if (itemIndex >= 100) statusBarTimeOffset++;
             if (itemCount >= 10) statusBarTimeOffset++;
@@ -1312,8 +1313,8 @@ extern "C"
         else
         {
             statusBarTime10Mins = false;
-            std::snprintf(statusBar[0], statusBarSize, "0000,%d/%d. [0:00|~:~~] %s", itemIndex, itemCount, itemName);
-            statusBarTimeOffset = 11;
+            std::snprintf(statusBar[0], statusBarSize, "0000,%d:%d/%d. [0:00|~:~~] %s", playlistBank, itemIndex, itemCount, itemName);
+            statusBarTimeOffset = 13;
             if (itemIndex >= 10) statusBarTimeOffset++;
             if (itemIndex >= 100) statusBarTimeOffset++;
             if (itemCount >= 10) statusBarTimeOffset++;
@@ -1322,14 +1323,15 @@ extern "C"
         }
     }
     
-    int setPlaylist(int itemIndex, int itemCount, const char * itemName, int itemSamplerate, int itemSpeedFactor, int itemAttrib, const char * itemFileHash, int itemLength)
+    int setPlaylist(int itemBank, int itemIndex, int itemCount, const char * itemName, int itemSamplerate, int itemSpeedFactor, int itemAttrib, const char * itemFileHash, int itemLength)
     {
+        playlistBank = itemBank;
         const char * itemAttrib1 = (itemAttrib & 1) ? "M-S" : "L-R";
         const char * itemAttrib2 = (itemAttrib & 2) ? "Swp" : "Str";
         const char * itemAttrib4 = (itemAttrib & 4) ? "L-inv" : "L-str";
         const char * itemAttrib8 = (itemAttrib & 8) ? "R-inv" : "R-str";
 
-        bool isLiveAudio = (itemFileHash[0] == '_');
+        bool isLiveAudio = ((itemFileHash[2] == '_') || (itemFileHash[2] == '?'));
 
         if (itemAttrib >= 64)
         {
@@ -1349,11 +1351,11 @@ extern "C"
             setPlaylistTime(itemIndex, itemCount, itemName, itemSamplerate, audioLengthChunks_, (itemAttrib & 64) > 0, isLiveAudio);
             if (itemAttrib & 128)
             {
-                std::snprintf(statusBar[4], statusBarSize, "9999,%d/%d. Smp=%d  RF=%d  %s  %s  %s  %s", itemIndex, itemCount, itemSamplerate, itemSpeedFactor, itemAttrib1, itemAttrib2, itemAttrib4, itemAttrib8);
+                std::snprintf(statusBar[4], statusBarSize, "9999,%d:%d/%d. Smp=%d  RF=%d  %s  %s  %s  %s", playlistBank, itemIndex, itemCount, itemSamplerate, itemSpeedFactor, itemAttrib1, itemAttrib2, itemAttrib4, itemAttrib8);
             }
             if (itemAttrib & 64)
             {
-                std::snprintf(statusBar[4], statusBarSize, "9999,%d/%d. [reading] %s", itemIndex, itemCount, itemName);
+                std::snprintf(statusBar[4], statusBarSize, "9999,%d:%d/%d. [reading] %s", playlistBank, itemIndex, itemCount, itemName);
             }
             return audioChunkSize;
         }
@@ -1384,7 +1386,7 @@ extern "C"
 
         setPlaylistTime(itemIndex, itemCount, itemName, itemSamplerate, audioLengthChunks, false, isLiveAudio);
 
-        std::snprintf(statusBar[4], statusBarSize, "0000,%d/%d. Smp=%d  SF=%d  %s  %s  %s  %s", itemIndex, itemCount, itemSamplerate, itemSpeedFactor, itemAttrib1, itemAttrib2, itemAttrib4, itemAttrib8);
+        std::snprintf(statusBar[4], statusBarSize, "0000,%d:%d/%d. Smp=%d  RF=%d  %s  %s  %s  %s", playlistBank, itemIndex, itemCount, itemSamplerate, itemSpeedFactor, itemAttrib1, itemAttrib2, itemAttrib4, itemAttrib8);
 
         
         return audioChunkSize;
@@ -1398,7 +1400,7 @@ extern "C"
 int main() {
     audioHash[0] = 'x';
     audioHash[1] = 0;
-    for (int i = 0; i < 5; i++)
+    for (int i = 0; i < 6; i++)
     {
         statusBar[i][0] = '-';
         statusBar[i][1] = '1';

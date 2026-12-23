@@ -18,7 +18,6 @@ The **OsciView** allows to visualize the audio recorded by the device, usually t
 * Records sound instead of producing sound\.
 * Infinite playback time\.
 * No difference between play forward and play backward\.
-* The Live audio can not be removed or moved into other place in the list\.
 * Limited seek ability\.
 * If you use **0** as playback samplerate and use above **1** as resample factor, the actual playback samplerate will equal default device samplerate divided by resample factor\. The resample factor works the same as regular songs if you provide any playback samplerate\.
 
@@ -75,20 +74,28 @@ The panels and buttons are following:
     * During playback: 524288 samples, about 11 seconds with 44100 or 48000Hz
     * During pause: 4096 samples, about 90 milliseconds with 44100 or 48000Hz
   * **Prev** \- Next item on the list
-* **List** \- Manages the song list\.
-  * **Prev**, **Next**, **Play forward**, **Stop** \- The same function as buttons in **Player** panel\.
-  * **Add** \- Add files or folder to the list\.
-  * **Rem** \- Remove the current file from the list\.
-  * **MvUp** \- Move the current item up, you can not move into before the **Live audio** item\.
-  * **MvDn** \- Move the current item down, you can not move the **Live audio** item\.
-  * **Clear** \- Clear the whole list, the **Live audio** always survives\.
 * **Item** \- Properties of the current item\.
+  * **Prev**, **Next** \- The same function as buttons in **Player** panel\.
+  * **Play/Stop** \- Depends on current state:
+    * Not playing \- The same function as **Play forward** in **Player** panel\.
+    * Playing \- The same function as **Stop** in **Player** panel\.
   * **Smp** \- Set the item name, playback samplerate and resample factor\. The resample factor does not affect the **Live audio**\.
   * **LR<\->MS** \- Switch between Left\-Right and Mid\-Side channel visualization\. Does not affect the audible playback\.
   * **L<\->R** \- Swap audio channels\. Does not affect the audible playback\.
   * **L** \- Invert the left channel\.
   * **R** \- Invert the right channel\.
-  * **All** \- Apply the current properties to all items in the list in exception of the item name\.
+  * **All** \- Apply the current properties \(samplerate, resample factor, attributes\) to all items in the current bank\.
+* **List** \- Manages the song list\.
+  * **Prev**, **Next** \- The same function as buttons in **Player** panel\.
+  * **Play/Stop** \- Depends on current state:
+    * Not playing \- The same function as **Play forward** in **Player** panel\.
+    * Playing \- The same function as **Stop** in **Player** panel\.
+  * **MvUp** \- Move the current item up, you can not move into before the **Live audio** item\.
+  * **MvDn** \- Move the current item down, you can not move the **Live audio** item\.
+  * **Add** \- Add new items it\. files or folder or live audio\.
+  * **Rem** \- Remove the current file from the list\.
+  * **Clear** \- Clear the whole list, the **Live audio** always survives\.
+* **Bank** \- Select one of ten available banks\. Efery bank has own list of items\.
 * **Scope1** \- The first part of oscilloscope working parameters:
   * **S\-**, **S\+** \- **Step** \- The value change step\. This parameter does not affect the visual, but sets the value change amount of these parameters: Level black, Level white, Time, Gain, Ratio\.
   * **LB\-**, **LB\+** \- Level black\.
@@ -124,6 +131,8 @@ The panels and buttons are following:
 # File reading and playback
 
 For the file playback, you should add any file\(s\) or folder using the **Add** button on the **List** panel\. After selecting files or folder, you will be asked for playback samplerate, resample factor and display attributes\.
+
+You can add the additional **Live audio** items, which will be treated as file\.
 
 ## Playback samplerate
 
