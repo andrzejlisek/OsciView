@@ -230,7 +230,7 @@ async function wasmSetStatusPlaylistAdd(itemIndex, itemCount, itemName)
     wasmAppBlockedStatus = "Adding: " + itemIndex + "/" + itemCount + ". " + itemName;
 }
 
-async function wasmSetStatusPlaylist(itemIndex, itemCount, itemName, itemSamplerate, itemSpeedFactor, itemAttrib, itemFileLength, itemFileHash, itemFileAudioRead, itemFileAudioL, itemFileAudioR)
+async function wasmSetStatusPlaylist(itemIndex, itemCount, itemName, itemSamplerate, itemSpeedFactor, itemAttrib, itemFileLength, itemFileHash, itemFileAudioRead, itemFileAudioL, itemFileAudioR, itemSampleratePlayback)
 {
     if (!itemFileHash) itemFileHash = "" + itemFileHash + "";
     if (!itemName) itemName = "" + itemName + "";
@@ -255,7 +255,7 @@ async function wasmSetStatusPlaylist(itemIndex, itemCount, itemName, itemSampler
     const workHashP = wasmModule._malloc(workHashL);
     wasmModule.stringToUTF8(workHash, workHashP, workHashL);
     wasmModule.stringToUTF8(itemName, itemNameP, itemNameL);
-    wasmAudioChunkSize = wasmModule._setPlaylist(ListBank, itemIndex, itemCount, itemNameP, itemSamplerate, itemSpeedFactor, itemAttrib, workHashP, wasmCurrentAudLen);
+    wasmAudioChunkSize = wasmModule._setPlaylist(ListBank, itemIndex, itemCount, itemNameP, itemSamplerate, itemSpeedFactor, itemAttrib, workHashP, wasmCurrentAudLen, itemSampleratePlayback);
     wasmModule._free(workHashP);
     wasmModule._free(itemNameP);
 }

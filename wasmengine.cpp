@@ -1323,7 +1323,7 @@ extern "C"
         }
     }
     
-    int setPlaylist(int itemBank, int itemIndex, int itemCount, const char * itemName, int itemSamplerate, int itemSpeedFactor, int itemAttrib, const char * itemFileHash, int itemLength)
+    int setPlaylist(int itemBank, int itemIndex, int itemCount, const char * itemName, int itemSamplerate, int itemSpeedFactor, int itemAttrib, const char * itemFileHash, int itemLength, int itemSampleratePlayback)
     {
         playlistBank = itemBank;
         const char * itemAttrib1 = (itemAttrib & 1) ? "M-S" : "L-R";
@@ -1348,7 +1348,7 @@ extern "C"
                 audioLengthChunks_ = audioChunks_ << audioChunkSizeBits;
             }
 
-            setPlaylistTime(itemIndex, itemCount, itemName, itemSamplerate, audioLengthChunks_, (itemAttrib & 64) > 0, isLiveAudio);
+            setPlaylistTime(itemIndex, itemCount, itemName, itemSampleratePlayback, audioLengthChunks_, (itemAttrib & 64) > 0, isLiveAudio);
             if (itemAttrib & 128)
             {
                 std::snprintf(statusBar[4], statusBarSize, "9999,%d:%d/%d. Smp=%d  RF=%d  %s  %s  %s  %s", playlistBank, itemIndex, itemCount, itemSamplerate, itemSpeedFactor, itemAttrib1, itemAttrib2, itemAttrib4, itemAttrib8);

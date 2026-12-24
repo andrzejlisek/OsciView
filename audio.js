@@ -374,3 +374,32 @@ function updateAudioVolume(oldVolume, newVolume) {
     }
 }
 
+
+let audioDefaultSamplerateVal = 0;
+
+function audioDefaultSamplerate(s)
+{
+    if (s > 0)
+    {
+        return s;
+    }
+    
+    if (audioDefaultSamplerateVal == 0)
+    {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        const dummyCtx = new AudioContextClass();
+        if ((dummyCtx.sampleRate) && (dummyCtx.sampleRate > 0))
+        {
+            audioDefaultSamplerateVal = dummyCtx.sampleRate;
+        }
+        dummyCtx.close();
+    }
+    
+    if (audioDefaultSamplerateVal == 0)
+    {
+        audioDefaultSamplerateVal = 44100;
+    }
+    
+    return audioDefaultSamplerateVal;
+}
+

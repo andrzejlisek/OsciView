@@ -710,7 +710,8 @@ async function updatePlaylistStatusMeta() {
         item.hash,
         false,
         null,
-        null
+        null,
+        audioDefaultSamplerate(item.samplerate)
     );
 }
 
@@ -728,7 +729,8 @@ async function updatePlaylistStatusLoad() {
         item.hash,
         false,
         null,
-        null
+        null,
+        audioDefaultSamplerate(item.samplerate)
     );
 }
 
@@ -746,7 +748,8 @@ async function updatePlaylistStatusData() {
         item.hash,
         true,
         fileContentsDataL,
-        fileContentsDataR
+        fileContentsDataR,
+        audioDefaultSamplerate(item.samplerate)
     );
 }
 
@@ -1503,55 +1506,6 @@ function resetPlaylistDatabase() {
 }
 
 /**
- * Pobiera wyrażenie regularne od użytkownika do filtrowania plików
- * Wyrażenie opisuje całą nazwę pliku (nie wymaga jawnego użycia ^ i $).
- * @returns {Promise<RegExp>} - Wyrażenie regularne do filtrowania plików
- */
-function getFileFilterRegExp() {
-    return new Promise((resolve, reject) => {
-        // Domyślne wyrażenie regularne dla plików audio (wielkość liter nie ma znaczenia)
-        //.*\.(wav|flac|mp3|ogg|mp4|m4a|aac|webm) - dowolny ciąg znaków, kropka, rozszerzenie
-        const defaultPattern = '.*\\.(wav|flac|mp3|ogg|mp4|m4a|aac|webm)';
-        
-        const userInput = prompt(MSG_PROMPT_FILE_FILTER_REGEXP, defaultPattern);
-        
-        if (userInput === null) {
-            // Użytkownik anulował
-            resolve(null);
-        } else {
-            try {
-                // Utwórz wyrażenie regularne z flagą 'i' (case-insensitive)
-                const fileFilter = new RegExp(userInput, 'i');
-                resolve(fileFilter);
-            } catch (error) {
-                // Wyrażenie regularne jest niepoprawne
-                alert(textFormat(MSG_ALERT_INVALID_REGEXP, error.message));
-                reject(new Error('Niepoprawne wyrażenie regularne'));
-            }
-        }
-    });
-}
-
-/**
- * Sortuje pliki z folderu alfabetycznie: najpierw po nazwie podfolderu, potem po nazwie pliku
- * @param {FileList} files - Lista plików z wybranego folderu
- * @returns {Array<File>} - Posortowana tablica plików
- */
-function sortFilesByPath(files) {
-    // Konwertuj FileList do tablicy i posortuj
-    return Array.from(files).sort((a, b) => {
-        // Web API File API udostępnia właściwość webkitRelativePath, która zawiera
-        // pełną ścieżkę względną pliku w strukturze folderów
-        // Przykład: "pop/Elton John.mp3", "rock/Beatles.mp3"
-        const pathA = a.webkitRelativePath || a.name;
-        const pathB = b.webkitRelativePath || b.name;
-        
-        // Porównaj ścieżki alfabetycznie (case-insensitive)
-        return pathA.localeCompare(pathB, 'pl', { sensitivity: 'base' });
-    });
-}
-
-/**
  * Pobiera najdłuższy wspólny prefiks ścieżki ze wszystkich plików.
  * Funkcja znajduje maksymalną długość wspólnego prefixu, który jest identyczny
  * dla wszystkich ścieżek. Wspólny prefiks może składać się z jednego lub wielu
@@ -1635,63 +1589,124 @@ function removeCommonPrefixFromPath(fullPath, commonPrefix) {
  * dla nowo dodanych plików.
  * @returns {Promise<{samplerate: number, speedFactor: number, attrib: number}|null>} - Obiekt z wartościami lub null jeśli anulowano
  */
-async function getAudioSettingsForNewFiles() {
-    // Pierwsze okno: Częstotliwość próbkowania
-    const samplerateInput = prompt(MSG_PROMPT_SAMPLERATE_NEW_FILES, lastSamplerate.toString());
-    
-    if (samplerateInput === null) {
-        // Użytkownik anulował - wyjście bez zmian
-        return null;
-    }
-    
-    const parsedSamplerate = parseInt(samplerateInput, 10);
-    
-    // Sprawdź czy wartość częstotliwości jest poprawna (liczba całkowita, większa od 0)
-    if (isNaN(parsedSamplerate) || parsedSamplerate < 0) {
-        alert(MSG_ALERT_INVALID_SAMPLERATE);
-        return null;
-    }
-    
-    // Drugie okno: Współczynnik prędkości odtwarzania
-    const speedFactorInput = prompt(MSG_PROMPT_SPEED_FACTOR_NEW_FILES, lastSpeedFactor.toString());
-    
-    if (speedFactorInput === null) {
-        // Użytkownik anulował - wyjście bez zmian
-        return null;
-    }
-    
-    const parsedSpeedFactor = parseInt(speedFactorInput, 10);
-    
-    // UKRYTA FUNKCJA DO TESTÓW: Obsługa ujemnych wartości speedFactor
-    // - speedFactor > 0: pełny dwuetapowy zapis próbek
-    // - speedFactor < 0: tylko pierwszy etap (blokada zapisu próbek)
-    // Sprawdź czy wartość współczynnika jest poprawna (liczba całkowita, różna od 0)
-    if (isNaN(parsedSpeedFactor) || parsedSpeedFactor === 0) {
-        alert(MSG_ALERT_INVALID_SPEED_FACTOR);
-        return null;
-    }
-    
-    // Trzecie okno: Atrybuty (liczba całkowita, cztery bity: LR-MS=1, L-R=2, L=4, R=8)
-    const attribInput = prompt(MSG_PROMPT_ATTRIB_NEW_FILES, '0');
-    
-    if (attribInput === null) {
-        // Użytkownik anulował - wyjście bez zmian
-        return null;
-    }
-    
-    const parsedAttrib = parseInt(attribInput, 10);
-    
-    // Sprawdź czy wartość atrybutów jest poprawna (liczba całkowita, nieujemna)
-    if (isNaN(parsedAttrib) || parsedAttrib < 0) {
-        alert(MSG_ALERT_INVALID_ATTRIB);
-        return null;
-    }
+function getAudioSettingsDialog(header, itemName, regularExpr, defaultSamplerate, defaultFactor, defaultAttrib, defaultName) {
+    return new Promise(resolve => {
 
-    lastSamplerate = parsedSamplerate;
-    lastSpeedFactor = parsedSpeedFactor;
-    lastAttrib = parsedAttrib;
+        let result = null;
+        const dialog = document.createElement("dialog");
+        dialog.innerHTML = "<b>" + header + "</b><br><br>";
+        if (itemName)
+        {
+            dialog.innerHTML += MSG_AUDIOSETTINGS_PROMPT_FILENAME + "<br>";
+            dialog.innerHTML += "<input class=\"dialog-text\" type=\"text\" id=\"dialogFileName\"><br>";
+        }
+        if (regularExpr)
+        {
+            dialog.innerHTML += MSG_AUDIOSETTINGS_PROMPT_REGEXP + "<br>";
+            dialog.innerHTML += "<input class=\"dialog-text\" type=\"text\" id=\"dialogFileExpr\"><br>";
+        }
+        dialog.innerHTML += MSG_AUDIOSETTINGS_PROMPT_SAMPLERATE + "<br>";
+        dialog.innerHTML += "<input class=\"dialog-text\" type=\"number\" id=\"dialogSamplerate\"><br>";
+        dialog.innerHTML += MSG_AUDIOSETTINGS_PROMPT_FACTOR + "<br>";
+        dialog.innerHTML += "<input class=\"dialog-text\" type=\"number\" id=\"dialogFactor\"><br>";
+        if (defaultAttrib >= 0)
+        {
+            dialog.innerHTML += MSG_AUDIOSETTINGS_PROMPT_ATTRIB + "<br>";
+            dialog.innerHTML += "<input type=\"checkbox\" id=\"dialogAttrib0\"><label for=\"dialogAttrib0\">Mid-Side</label><br>";
+            dialog.innerHTML += "<input type=\"checkbox\" id=\"dialogAttrib1\"><label for=\"dialogAttrib1\">Swap Left/Right</label><br>";
+            dialog.innerHTML += "<input type=\"checkbox\" id=\"dialogAttrib2\"><label for=\"dialogAttrib2\">Invert Left</label><br>";
+            dialog.innerHTML += "<input type=\"checkbox\" id=\"dialogAttrib3\"><label for=\"dialogAttrib3\">Invert Right</label><br>";
+        }
+        dialog.innerHTML += "<button class=\"dialog-btn\" id=\"dialogCloseOK\">OK</button><br>";
+        dialog.innerHTML += "<button class=\"dialog-btn\" id=\"dialogCloseCancel\">Cancel</button><br>";
+        
+        if (itemName)
+        {
+            dialog.querySelector("#dialogFileName").value = defaultName;
+        }
+        if (regularExpr)
+        {
+            const defaultPattern = '.*\\.(wav|flac|mp3|ogg|mp4|m4a|aac|webm)';
+            dialog.querySelector("#dialogFileExpr").value = defaultPattern;
+        }
+        
+        dialog.querySelector("#dialogSamplerate").value = defaultSamplerate;
+        dialog.querySelector("#dialogFactor").value = defaultFactor;
+        if (defaultAttrib >= 0)
+        {
+            dialog.querySelector("#dialogAttrib0").checked = (defaultAttrib & 1);
+            dialog.querySelector("#dialogAttrib1").checked = (defaultAttrib & 2);
+            dialog.querySelector("#dialogAttrib2").checked = (defaultAttrib & 4);
+            dialog.querySelector("#dialogAttrib3").checked = (defaultAttrib & 8);
+        }
+
+        dialog.querySelector("#dialogCloseOK").onclick = () => {
+
+            let fileName = null;
+            if (itemName)
+            {
+                fileName = dialog.querySelector("#dialogFileName").value.trim();
+                if (!(fileName))
+                {
+                    alert(MSG_AUDIOSETTINGS_VERIFY_FILENAME);
+                    return;
+                }
+            }
+
+            let fileFilter = null;
+            if (regularExpr)
+            {
+                try {
+                    fileFilter = new RegExp(dialog.querySelector("#dialogFileExpr").value, 'i');
+                } catch (error) {
+                    alert(textFormat(MSG_AUDIOSETTINGS_VERIFY_REGEXP, error.message));
+                    return;
+                }
+            }
+        
+            const parsedSamplerate = parseInt(dialog.querySelector("#dialogSamplerate").value, 10);
+            if (isNaN(parsedSamplerate) || parsedSamplerate < 0) {
+                alert(MSG_AUDIOSETTINGS_VERIFY_SAMPLERATE);
+                return;
+            }
+
+            const parsedSpeedFactor = parseInt(dialog.querySelector("#dialogFactor").value, 10);
+            if (isNaN(parsedSpeedFactor) || parsedSpeedFactor <= 0) {
+                alert(MSG_AUDIOSETTINGS_VERIFY_FACTOR);
+                return null;
+            }
+
+            lastSamplerate = parsedSamplerate;
+            lastSpeedFactor = parsedSpeedFactor;
+            
+            let parsedAttrib = 0;
+            if (defaultAttrib >= 0)
+            {
+                if (dialog.querySelector("#dialogAttrib0").checked) parsedAttrib += 1;
+                if (dialog.querySelector("#dialogAttrib1").checked) parsedAttrib += 2;
+                if (dialog.querySelector("#dialogAttrib2").checked) parsedAttrib += 4;
+                if (dialog.querySelector("#dialogAttrib3").checked) parsedAttrib += 8;
+                lastAttrib = parsedAttrib;
+            }
     
-    return { samplerate: parsedSamplerate, speedFactor: parsedSpeedFactor, attrib: parsedAttrib };
+            result = { samplerate: parsedSamplerate, speedFactor: parsedSpeedFactor, attrib: parsedAttrib, fileFilter: fileFilter, fileName: fileName };
+            dialog.close();
+        }
+
+        dialog.querySelector("#dialogCloseCancel").onclick = () => {
+            result = null;
+            dialog.close();
+        }
+
+        dialog.onclose = () => {
+
+            dialog.remove();
+            resolve(result);
+        };
+
+        document.body.appendChild(dialog);
+        dialog.showModal();
+    });
 }
 
 /**
@@ -1729,21 +1744,23 @@ async function addLiveAudioItem() {
     return new Promise(async (resolve, reject) => {
         try {
             // Collect audio settings from the user (samplerate, speedFactor, attrib)
-            const audioSettings = await getAudioSettingsForNewFiles();
+            const audioSettings = await getAudioSettingsDialog(MSG_AUDIOSETTINGS_HEADER_NEWLIVE, true, false, lastSamplerate, lastSpeedFactor, lastAttrib, LIVE_AUDIO_NAME);
             
             if (audioSettings === null) {
                 // User cancelled the audio settings dialog
                 resolve(null);
                 return;
             }
+
+            if (audioSettings.fileName.length == 0) audioSettings.fileName = LIVE_AUDIO_NAME;
             
             // Generate unique hash for this Live audio position
             const liveAudioHash = generateLiveAudioHash(ListBank);
             
             // Create Live audio item object
             const newItem = {
-                filename: LIVE_AUDIO_NAME,
-                name: LIVE_AUDIO_NAME,
+                filename: audioSettings.fileName,
+                name: audioSettings.fileName,
                 hash: liveAudioHash,
                 samplerate: audioSettings.samplerate,
                 attrib: audioSettings.attrib,
@@ -1779,7 +1796,44 @@ async function addLiveAudioItem() {
     });
 }
 
+
 /**
+ * Sortuje pliki alfabetycznie: najpierw po nazwie podfolderu, potem po nazwie pliku
+ * @param {FileList} files - Lista plików z wybranego folderu
+ * @returns {Array<File>} - Posortowana tablica plików
+ */
+function sortFilesByPathAndName(files) {
+    const compare = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+    const key = text => text.normalize('NFC').toLowerCase();
+    const compareText = (x, y) => compare(key(x), key(y)) || compare(x, y);
+    const split = file => (file.webkitRelativePath || file.name).split('/');
+
+    return Array.from(files).sort((a, b) => {
+        const partsA = split(a);
+        const partsB = split(b);
+        const depth = Math.min(partsA.length, partsB.length) - 1;
+
+        // Porównaj kolejne wspólne poziomy folderów
+        for (let i = 0; i < depth; i++) {
+            const result = compareText(partsA[i], partsB[i]);
+            if (result !== 0) return result;
+        }
+
+        // Płytszy plik idzie pierwszy, na tym samym poziomie decyduje nazwa
+        return compare(partsA.length, partsB.length) || compareText(partsA[depth], partsB[depth]);
+    });
+}
+
+
+/**
+ * Wczytuje jeden lub wiele plików i dodaje je do playlisty
+ * Okno pozwala wybrać wiele plików dowolnego typu - program automatycznie
+ * rozstrzyga czy plik jest poprawnym plikiem dźwiękowym podczas odczytu.
+ * Pliki są sortowane alfabetycznie po nazwie pliku.
+ * Po wczytaniu serii plików pozycja ustawia się na pierwszy wczytany plik.
+ * Funkcję wasmSetStatusPlaylist wywołuje tylko raz po wczytaniu wszystkich plików.
+ * @returns {Promise<Array<object>>} - Tablica dodanych pozycji playlisty lub null jeśli anulowano
+ *
  * Wczytuje pliki z folderu wraz z podfolderami (rekurencyjnie) i dodaje je do playlisty
  * Najpierw użytkownik wybiera folder, a następnie wprowadza wyrażenie regularne
  * do filtrowania plików. Program automatycznie przeszukuje cały folder i wszystkie
@@ -1790,7 +1844,7 @@ async function addLiveAudioItem() {
  * wasmSetStatusPlaylist wywołuje tylko raz po wczytaniu wszystkich plików.
  * @returns {Promise<Array<object>>} - Tablica dodanych pozycji playlisty lub null jeśli anulowano
  */
-async function openFolderDialogAndAdd() {
+async function openFileFolderDialogAndAdd(isFolder) {
     return new Promise((resolve, reject) => {
 
         if (navigator.userActivation && !navigator.userActivation.isActive) {
@@ -1802,8 +1856,15 @@ async function openFolderDialogAndAdd() {
         // Utwórz input do wyboru folderu
         const input = document.createElement('input');
         input.type = 'file';
-        input.webkitdirectory = true; // Umożliwia wybór folderu
-        input.directory = true; // Standardowa właściwość dla wyboru folderu
+        if (isFolder)
+        {
+            input.webkitdirectory = true; // Umożliwia wybór folderu
+            input.directory = true; // Standardowa właściwość dla wyboru folderu
+        }
+        else
+        {
+            input.multiple = true; // Umożliwia zaznaczenie wielu plików za jednym razem
+        }
 
         input.oncancel = function(event) {
             reject("cancel");
@@ -1819,16 +1880,8 @@ async function openFolderDialogAndAdd() {
             
             // Po wyborze folderu, pobierz wyrażenie regularne od użytkownika
             try {
-                const fileFilter = await getFileFilterRegExp();
-                
-                if (fileFilter === null) {
-                    // Użytkownik anulował okno z wyrażeniem regularnym
-                    resolve(null);
-                    return;
-                }
-                
-                // Po wyrażeniu regularnym, pobierz ustawienia audio (częstotliwość i współczynnik prędkości)
-                const audioSettings = await getAudioSettingsForNewFiles();
+                // Pobierz ustawienia audio (częstotliwość i współczynnik prędkości)
+                const audioSettings = await getAudioSettingsDialog((files.length > 1) ? MSG_AUDIOSETTINGS_HEADER_NEWDIR : MSG_AUDIOSETTINGS_HEADER_NEWFILE, files.length == 1, files.length > 1, lastSamplerate, lastSpeedFactor, lastAttrib, files[0].name);
                 
                 if (audioSettings === null) {
                     // Użytkownik anulował okno z ustawieniami audio
@@ -1836,9 +1889,11 @@ async function openFolderDialogAndAdd() {
                     return;
                 }
                 
+                const fileFilter = audioSettings.fileFilter;
+                
                 try {
                     // Posortuj pliki alfabetycznie: najpierw po folderze, potem po nazwie pliku
-                    const sortedFiles = sortFilesByPath(files);
+                    const sortedFiles = sortFilesByPathAndName(files);
                     
                     // Pobierz najdłuższy wspólny prefiks ścieżki dla wszystkich plików
                     const commonPrefix = getCommonPathPrefix(sortedFiles);
@@ -1854,7 +1909,10 @@ async function openFolderDialogAndAdd() {
                         const fullPath = file.webkitRelativePath || file.name;
                         
                         // Usuń wspólny prefiks ścieżki z nazwy pozycji
-                        const displayName = removeCommonPrefixFromPath(fullPath, commonPrefix);
+                        let displayName = isFolder ? removeCommonPrefixFromPath(fullPath, commonPrefix) : file.name;
+                        if (files.length === 1) {
+                            displayName = (audioSettings.fileName.length > 0) ? audioSettings.fileName.trim() : displayName;
+                        }
                         
                         // Wywołaj wasmSetStatusPlaylistAdd na początku każdej iteracji
                         // i+1 to numer iteracji (1-based), sortedFiles.length to ilość wszystkich plików
@@ -1865,9 +1923,12 @@ async function openFolderDialogAndAdd() {
                         }
                         
                         // Sprawdź czy plik spełnia wyrażenie regularne (testuj na pełnej ścieżce)
-                        if (!fileFilter.test(fullPath)) {
-                            // Plik nie spełnia wyrażenia - pomiń go
-                            continue;
+                        if (files.length > 1)
+                        {
+                            if (!fileFilter.test(fullPath)) {
+                                // Plik nie spełnia wyrażenia - pomiń go
+                                continue;
+                            }
                         }
                         
                         // Zapisz plik w IndexedDB z parametrami wprowadzonymi przez użytkownika
@@ -1888,7 +1949,10 @@ async function openFolderDialogAndAdd() {
                     }
                     
                     // Ustaw pozycję na pierwszy wczytany plik
-                    currentPlaylistIndex = playlist.length - addedItems.length;
+                    if (addedItems.length > 0)
+                    {
+                        currentPlaylistIndex = playlist.length - addedItems.length;
+                    }
                     
                     // Wywołaj wasmSetStatusPlaylist tylko raz po wczytaniu wszystkich plików
                     await updatePlaylistStatusMeta();
@@ -1909,129 +1973,28 @@ async function openFolderDialogAndAdd() {
         };
         
         input.onerror = function(event) {
-            reject(new Error('Błąd okna wyboru folderu'));
+            if (isFolder)
+            {
+                reject(new Error('Select folder dialog error'));
+            }
+            else
+            {
+                reject(new Error('Select file dialog error'));
+            }
         };
         
         input.click();
     });
 }
 
-/**
- * Sortuje pliki alfabetycznie po nazwie pliku
- * @param {FileList} files - Lista wybranych plików
- * @returns {Array<File>} - Posortowana tablica plików
- */
-function sortFilesByName(files) {
-    // Konwertuj FileList do tablicy i posortuj alfabetycznie po nazwie pliku
-    return Array.from(files).sort((a, b) => {
-        // Porównaj nazwy plików alfabetycznie (case-insensitive)
-        return a.name.localeCompare(b.name, 'pl', { sensitivity: 'base' });
-    });
+async function openFileFolderDialogAndAdd0() {
+    await openFileFolderDialogAndAdd(false);
 }
 
-/**
- * Wczytuje jeden lub wiele plików i dodaje je do playlisty
- * Okno pozwala wybrać wiele plików dowolnego typu - program automatycznie
- * rozstrzyga czy plik jest poprawnym plikiem dźwiękowym podczas odczytu.
- * Pliki są sortowane alfabetycznie po nazwie pliku.
- * Po wczytaniu serii plików pozycja ustawia się na pierwszy wczytany plik.
- * Funkcję wasmSetStatusPlaylist wywołuje tylko raz po wczytaniu wszystkich plików.
- * @returns {Promise<Array<object>>} - Tablica dodanych pozycji playlisty lub null jeśli anulowano
- */
-async function openFileDialogAndAdd() {
-    return new Promise((resolve, reject) => {
-
-        if (navigator.userActivation && !navigator.userActivation.isActive) {
-            alert(MSG_ALERT_FILE_PICKER_CLICK_REQUIRED);
-            reject(new Error(MSG_ALERT_FILE_PICKER_CLICK_REQUIRED));
-            return;
-        }
-
-        const input = document.createElement('input');
-        input.type = 'file';
-        // Brak filtra accept - okno pokazuje wszystkie pliki
-        // program sam rozstrzyga czy to poprawny plik dźwiękowy
-        input.multiple = true; // Umożliwia zaznaczenie wielu plików za jednym razem
-
-        input.oncancel = function(event) {
-            reject("cancel");
-        };
-
-        input.onchange = async function(event) {
-            const files = event.target.files;
-            
-            if (files.length === 0) {
-                resolve(null);
-                return;
-            }
-            
-            try {
-                // Pobierz ustawienia audio (częstotliwość i współczynnik prędkości) od użytkownika
-                const audioSettings = await getAudioSettingsForNewFiles();
-                
-                if (audioSettings === null) {
-                    // Użytkownik anulował okno z ustawieniami audio
-                    resolve(null);
-                    return;
-                }
-                
-                // Posortuj pliki alfabetycznie po nazwie pliku
-                const sortedFiles = sortFilesByName(files);
-                
-                // Tablica do przechowywania wszystkich dodanych pozycji
-                const addedItems = [];
-                
-                // Przetwórz wszystkie posortowane pliki
-                for (let i = 0; i < sortedFiles.length; i++) {
-                    const file = sortedFiles[i];
-                    
-                    // Wywołaj wasmSetStatusPlaylistAdd na początku każdej iteracji
-                    // i+1 to numer iteracji (1-based), sortedFiles.length to ilość wszystkich plików
-                    if (typeof wasmSetStatusPlaylistAdd === 'function') {
-                        wasmSetStatusPlaylistAdd(i + 1, sortedFiles.length, file.name);
-                    }
-                    
-                    // Zapisz plik w IndexedDB z parametrami wprowadzonymi przez użytkownika
-                    const newItem = await saveFileToIndexedDB(
-                        file.name, 
-                        file,
-                        audioSettings.samplerate, 
-                        audioSettings.attrib, 
-                        audioSettings.speedFactor
-                    );
-                    
-                    // Dodaj pozycję na końcu playlisty z polem order
-                    newItem.order = playlist.length;
-                    playlist.push(newItem);
-                    
-                    addedItems.push(newItem);
-                }
-                
-                // Ustaw pozycję na pierwszy wczytany plik (ostatni element playlisty minus liczba dodanych plików)
-                currentPlaylistIndex = playlist.length - addedItems.length;
-                
-                // Wywołaj wasmSetStatusPlaylist tylko raz po wczytaniu wszystkich plików
-                await updatePlaylistStatusMeta();
-                
-                // Zapisz aktualny indeks
-                await savePlaylistIndexForBank(ListBank, currentPlaylistIndex);
-                
-                // Zapisz kolejność playlisty w bazie danych
-                await savePlaylistOrder();
-                
-                resolve(addedItems);
-            } catch (error) {
-                reject(error);
-            }
-        };
-        
-        input.onerror = function(event) {
-            reject(new Error('Błąd okna wyboru pliku'));
-        };
-        
-        input.click();
-    });
+async function openFileFolderDialogAndAdd1() {
+    await openFileFolderDialogAndAdd(true);
 }
+
 
 /**
  * Main function for handling the "Add" button - displays a dialog asking whether to add a folder.
@@ -2047,10 +2010,10 @@ async function handleAddAction() {
 
         const dialog = document.createElement("dialog");
         dialog.innerHTML = `
-            Select new item type<br>
+            <span class="dialog-span">Select new item type</span><br>
             <button class="dialog-btn" id="dialogAddItemBtn1">File(s)</button><br>
             <button class="dialog-btn" id="dialogAddItemBtn2">Folder</button><br>
-            <button class="dialog-btn" id="dialogAddItemBtn3">Live</button>
+            <button class="dialog-btn" id="dialogAddItemBtn3">Live</button><br>
         `;
 
         let chosen = false;
@@ -2061,8 +2024,8 @@ async function handleAddAction() {
             action().then(resolve, reject);
         };
 
-        dialog.querySelector("#dialogAddItemBtn1").onclick = choose(openFileDialogAndAdd);
-        dialog.querySelector("#dialogAddItemBtn2").onclick = choose(openFolderDialogAndAdd);
+        dialog.querySelector("#dialogAddItemBtn1").onclick = choose(openFileFolderDialogAndAdd0);
+        dialog.querySelector("#dialogAddItemBtn2").onclick = choose(openFileFolderDialogAndAdd1);
         dialog.querySelector("#dialogAddItemBtn3").onclick = choose(addLiveAudioItem);
 
         dialog.onclose = () => {
@@ -2072,41 +2035,6 @@ async function handleAddAction() {
 
         document.body.appendChild(dialog);
         dialog.showModal();
-
-/*    
-        // First question: whether to add a folder
-        const folderChoice = confirm(MSG_CONFIRM_LOAD_FOLDER);
-        
-        if (folderChoice) {
-            // User selected "OK" - load folder
-            openFolderDialogAndAdd()
-                .then(result => resolve(result))
-                .catch(error => reject(error));
-        } else {
-            // User selected "Cancel" - second question: whether to add files
-            const filesChoice = confirm(MSG_CONFIRM_LOAD_FILES);
-            
-            if (filesChoice) {
-                // User selected "OK" - load files
-                openFileDialogAndAdd()
-                    .then(result => resolve(result))
-                    .catch(error => reject(error));
-            } else {
-                // User selected "Cancel" - third question: whether to add Live audio
-                const liveAudioChoice = confirm(MSG_CONFIRM_ADD_LIVE_AUDIO);
-                
-                if (liveAudioChoice) {
-                    // User selected "OK" - add Live audio
-                    addLiveAudioItem()
-                        .then(result => resolve(result))
-                        .catch(error => reject(error));
-                } else {
-                    // User selected "Cancel" - nothing to add
-                    resolve(null);
-                }
-            }
-        }
-*/
     });
 }
 
@@ -2121,9 +2049,16 @@ async function playlistSmp() {
     const oldSamplerate = currentItem.samplerate;
     const oldSpeedFactor = currentItem.speedFactor;
 
+
+    const audioSettings = await getAudioSettingsDialog(MSG_AUDIOSETTINGS_HEADER_MODIFY, true, false, currentItem.samplerate, currentItem.speedFactor, -1, currentItem.name);
+
+    if (audioSettings === null)
+    {
+        return;
+    }
     
     // Pierwsze okno: Zmiana nazwy pozycji
-    const newname = prompt(textFormat(MSG_PROMPT_CHANGE_ITEM_NAME, currentItem.name), currentItem.name);
+    const newname = audioSettings.fileName;
     
     // Jeśli użytkownik wprowadził zmianę nazwy (nie anulował i nazwa się różni)
     if (newname !== null && newname !== currentItem.name) {
@@ -2136,8 +2071,7 @@ async function playlistSmp() {
     }
     
     // Drugie okno: Zmiana częstotliwości próbkowania
-    const newValue = prompt(textFormat(MSG_PROMPT_CHANGE_ITEM_SAMPLERATE, currentItem.name, currentItem.samplerate),
-        currentItem.samplerate.toString());
+    const newValue = audioSettings.samplerate;
     
     // Jeśli użytkownik wprowadził zmianę częstotliwości (nie anulował)
     if (newValue !== null) {
@@ -2158,8 +2092,7 @@ async function playlistSmp() {
     }
     
     // Trzecie okno: Zmiana współczynnika prędkości odtwarzania
-    const speedValue = prompt(textFormat(MSG_PROMPT_CHANGE_ITEM_SPEED_FACTOR, currentItem.name, currentItem.speedFactor),
-        currentItem.speedFactor.toString());
+    const speedValue = audioSettings.speedFactor;
     
     // Jeśli użytkownik wprowadził zmianę współczynnika (nie anulował)
     if (speedValue !== null) {
@@ -2238,20 +2171,19 @@ async function playlistToggleLR_MS() {
 async function playlistCopyToAll() {
     const currentItem = getCurrentPlaylistItem();
     
-    // Pobierz parametry z bieżącej pozycji
-    const sourceSamplerate = currentItem.samplerate;
-    const sourceSpeedFactor = currentItem.speedFactor;
-    const sourceAttrib = currentItem.attrib;
     
-    // Wyświetl potwierdzenie z informacją o liczbie zaktualizowanych pozycji
-    const message = textFormat(MSG_CONFIRM_COPY_PARAMS_TO_ALL, sourceSamplerate, sourceSpeedFactor, sourceAttrib);
+    const audioSettings = await getAudioSettingsDialog(MSG_AUDIOSETTINGS_HEADER_FORALL, false, false, currentItem.samplerate, currentItem.speedFactor, currentItem.attrib, "");
     
-    const confirmed = confirm(message);
-    
-    if (!confirmed) {
+    if (audioSettings === null) {
         await updatePlaylistStatusMeta();
         return;
     }
+    
+    // Pobierz parametry z bieżącej pozycji
+    const sourceSamplerate = audioSettings.samplerate;
+    const sourceSpeedFactor = audioSettings.speedFactor;
+    const sourceAttrib = audioSettings.attrib;
+
 
     await updatePlaylistStatusMeta();
     const currentPlaylistIndex0 = currentPlaylistIndex;
@@ -2261,11 +2193,6 @@ async function playlistCopyToAll() {
         const item = playlist[i];
         currentPlaylistIndex = i;
         await updatePlaylistStatusMeta();
-        
-        // Pomiń pozycję "Live Audio" (hash == '' or hash starts with '?') - nie zmieniamy jej parametrów
-        if (isLiveAudio(item.hash)) {
-            continue;
-        }
         
         // Sprawdź które parametry uległy zmianie
         const samplerateChanged = (item.samplerate !== sourceSamplerate);
