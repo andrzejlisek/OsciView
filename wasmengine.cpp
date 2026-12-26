@@ -81,7 +81,7 @@ float osciThreshold = 0.000001f;
 static int osciTimeBase = 0;
 static std::vector<float> osciTimeBaseVals;
 static int osciTimeBaseMinElement = 0;
-
+std::vector<float> tickDecayVector;
 
 
 // Dimming time
@@ -311,10 +311,17 @@ void osciUpdateParams()
     {
         float stepTime = static_cast<float>(osciP__) / static_cast<float>(playSamplerate);
         osciT__ = exp(0 - stepTime * 1000.0f / osciT_);
+        tickDecayVector.resize(osciP__);
+        for (int i = 0; i < osciP__; i++)
+        {
+            tickDecayVector[i] = 65535.0f * exp(-i * 1000.0f / (playSamplerate * osciT_));
+        }
     }
     else
     {
         osciT__ = 0.0f;
+        tickDecayVector.assign(osciP__, 0.0f);
+        tickDecayVector[0] = 65535.0f;
     }
 
     osciPauseDurations = osciT__ > 0 ? static_cast<int>(std::ceil(std::log(osciPauseMaximumIntensity) / std::log(osciT__))) : 1;
@@ -785,7 +792,7 @@ extern "C"
                             const float tempR = osciInvR_ * renderDataR[i];
                             pt1X = (tempR - tempL) * osciH__2;
                             pt1Y = (tempR + tempL) * osciV__2;
-                            setLine(pt0X, pt0Y, pt1X, pt1Y, 65535.0);
+                            setLine(pt0X, pt0Y, pt1X, pt1Y, tickDecayVector[osciPCounter]);
                         }
                     }
                     else
@@ -806,7 +813,7 @@ extern "C"
                         
                             pt1X = renderDataL[i] * scaleHL;
                             pt1Y = renderDataR[i] * scaleVR;
-                            setLine(pt0X, pt0Y, pt1X, pt1Y, 65535.0);
+                            setLine(pt0X, pt0Y, pt1X, pt1Y, tickDecayVector[osciPCounter]);
                         }
                     }
                 }
@@ -1361,7 +1368,7 @@ extern "C"
         }
         statusBarActive = true;
     
-        playSamplerate = itemSamplerate;
+        playSamplerate = itemSampleratePlayback;
         playAttribMidSize = ((itemAttrib & 1) != 0);
         playAttribSwapChannels = ((itemAttrib & 2) != 0);
         playAttribInvertL = ((itemAttrib & 4) != 0);

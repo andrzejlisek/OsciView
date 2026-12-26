@@ -514,11 +514,8 @@ static inline int setLineOutCode(int x, int y)
 
 static inline void setLine(int x0, int y0, int x1, int y1, float v)
 {
-    const int n  = std::max(std::abs(x1 - x0), std::abs(y1 - y0)) + 1;
-    const float vp = v / (n * paintAreaF);
-    //int dx = x2 - x1;
-    //int dy = y2 - y1;
-    //float dist = std::sqrt(float(dx*dx + dy*dy))) + 1.0;
+    const int d = std::max(std::abs(x1 - x0), std::abs(y1 - y0));
+    const float vp = (d > 0) ? (v / d) : v;
 
     int c0 = setLineOutCode(x0, y0);
     int c1 = setLineOutCode(x1, y1);
