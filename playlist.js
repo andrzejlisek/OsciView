@@ -129,6 +129,7 @@ function initPlaylistDatabase() {
 
         request.onsuccess = function(event) {
             db = event.target.result;
+            db.onversionchange = () => db.close();
             resolve(db);
         };
 
@@ -671,7 +672,7 @@ async function fileContentsLoad()
                 const blob = await getFileBlobByHash(item.hash);
                 if (!blob) throw new Error('No file in database');
                 
-                let resampleResult = await resampleReadFile(blob, item.samplerate, item.speedFactor);
+                let resampleResult = await resampleReadFile(blob, item.samplerate, Math.abs(item.speedFactor));
                 itemAudioDataL = resampleResult.dataL;
                 itemAudioDataR = resampleResult.dataR;
                 
@@ -1484,15 +1485,6 @@ function resetPlaylistDatabase() {
         const request = indexedDB.deleteDatabase(DB_NAME);
         
         request.onsuccess = function() {
-            
-            // Reset playlisty do stanu początkowego z domyślną pozycją Live audio
-            const defaultLiveAudio = createDefaultLiveAudioItem(ListBank);
-            playlist = [defaultLiveAudio];
-            currentPlaylistIndex = 0;
-            db = null;
-            
-            updatePlaylistStatusMeta();
-            
             resolve();
         };
         
@@ -1584,6 +1576,14 @@ function removeCommonPrefixFromPath(fullPath, commonPrefix) {
     return fullPath;
 }
 
+dialogSamplerateIdx = 2;
+dialogSamplerate = [];
+dialogSamplerate.push([  8000, 11025, 12000]);
+dialogSamplerate.push([ 16000, 22050, 24000]);
+dialogSamplerate.push([ 32000, 44100, 48000]);
+dialogSamplerate.push([ 64000, 88200, 96000]);
+dialogSamplerate.push([128000,176400,192000]);
+
 /**
  * Pobiera od użytkownika częstotliwość próbkowania, współczynnik prędkości i atrybuty
  * dla nowo dodanych plików.
@@ -1594,31 +1594,104 @@ function getAudioSettingsDialog(header, itemName, regularExpr, defaultSamplerate
 
         let result = null;
         const dialog = document.createElement("dialog");
-        dialog.innerHTML = "<b>" + header + "</b><br><br>";
+        let dialog_innerHTML = "<b>" + header + "</b><br><br>";
         if (itemName)
         {
-            dialog.innerHTML += MSG_AUDIOSETTINGS_PROMPT_FILENAME + "<br>";
-            dialog.innerHTML += "<input class=\"dialog-text\" type=\"text\" id=\"dialogFileName\"><br>";
+            dialog_innerHTML += MSG_AUDIOSETTINGS_PROMPT_FILENAME + "<br>";
+            dialog_innerHTML += "<input class=\"dialog-text\" type=\"text\" id=\"dialogFileName\"><br>";
+            dialog_innerHTML += "<br>";
         }
         if (regularExpr)
         {
-            dialog.innerHTML += MSG_AUDIOSETTINGS_PROMPT_REGEXP + "<br>";
-            dialog.innerHTML += "<input class=\"dialog-text\" type=\"text\" id=\"dialogFileExpr\"><br>";
+            dialog_innerHTML += MSG_AUDIOSETTINGS_PROMPT_REGEXP + "<br>";
+            dialog_innerHTML += "<input class=\"dialog-text\" type=\"text\" id=\"dialogFileExpr\"><br>";
+            dialog_innerHTML += "<br>";
         }
-        dialog.innerHTML += MSG_AUDIOSETTINGS_PROMPT_SAMPLERATE + "<br>";
-        dialog.innerHTML += "<input class=\"dialog-text\" type=\"number\" id=\"dialogSamplerate\"><br>";
-        dialog.innerHTML += MSG_AUDIOSETTINGS_PROMPT_FACTOR + "<br>";
-        dialog.innerHTML += "<input class=\"dialog-text\" type=\"number\" id=\"dialogFactor\"><br>";
+        dialog_innerHTML += MSG_AUDIOSETTINGS_PROMPT_SAMPLERATE + "<br>";
+        dialog_innerHTML += "<input class=\"dialog-text\" type=\"number\" id=\"dialogSamplerate\"><br>";
+
+        let samplerates = [];
+        
+        samplerates = [...samplerates, "{", "sr1", "sr2", "sr3", "}"];
+        samplerates = [...samplerates, "{", "sr4", "sr5", "sr6", "}"];
+        
+        dialog_innerHTML += "<table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\">";
+        for (let i = 0; i < samplerates.length; i++)
+        {
+            const t = samplerates[i];
+            if (t === "{") dialog_innerHTML += "<tr>";
+            else if (t === "}") dialog_innerHTML += "</tr>";
+            else
+            {
+                const btnVal = t;
+                dialog_innerHTML += "<td style=\"padding:0;width:33.3%\"><button class=\"dialog-btn\" id=\"" + btnVal + "\">" + btnVal + "</button></td>";
+            }
+        }
+        dialog_innerHTML += "</table>";
+        dialog_innerHTML += "<br>";
+
+
+        dialog_innerHTML += MSG_AUDIOSETTINGS_PROMPT_FACTOR + "<br>";
+        dialog_innerHTML += "<input class=\"dialog-text\" type=\"number\" id=\"dialogFactor\"><br>";
+        dialog_innerHTML += "<br>";
         if (defaultAttrib >= 0)
         {
-            dialog.innerHTML += MSG_AUDIOSETTINGS_PROMPT_ATTRIB + "<br>";
-            dialog.innerHTML += "<input type=\"checkbox\" id=\"dialogAttrib0\"><label for=\"dialogAttrib0\">Mid-Side</label><br>";
-            dialog.innerHTML += "<input type=\"checkbox\" id=\"dialogAttrib1\"><label for=\"dialogAttrib1\">Swap Left/Right</label><br>";
-            dialog.innerHTML += "<input type=\"checkbox\" id=\"dialogAttrib2\"><label for=\"dialogAttrib2\">Invert Left</label><br>";
-            dialog.innerHTML += "<input type=\"checkbox\" id=\"dialogAttrib3\"><label for=\"dialogAttrib3\">Invert Right</label><br>";
+            dialog_innerHTML += MSG_AUDIOSETTINGS_PROMPT_ATTRIB + "<br>";
+            dialog_innerHTML += "<input type=\"checkbox\" id=\"dialogAttrib0\"><label for=\"dialogAttrib0\">Mid-Side</label><br>";
+            dialog_innerHTML += "<input type=\"checkbox\" id=\"dialogAttrib1\"><label for=\"dialogAttrib1\">Swap Left/Right</label><br>";
+            dialog_innerHTML += "<input type=\"checkbox\" id=\"dialogAttrib2\"><label for=\"dialogAttrib2\">Invert Left</label><br>";
+            dialog_innerHTML += "<input type=\"checkbox\" id=\"dialogAttrib3\"><label for=\"dialogAttrib3\">Invert Right</label><br>";
         }
-        dialog.innerHTML += "<button class=\"dialog-btn\" id=\"dialogCloseOK\">OK</button><br>";
-        dialog.innerHTML += "<button class=\"dialog-btn\" id=\"dialogCloseCancel\">Cancel</button><br>";
+        dialog_innerHTML += "<br>";
+        dialog_innerHTML += "<table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\"><tr>";
+        dialog_innerHTML += "<td width=\"50%\"><button class=\"dialog-btn\" id=\"dialogCloseOK\">OK</button></td>";
+        dialog_innerHTML += "<td width=\"50%\"><button class=\"dialog-btn\" id=\"dialogCloseCancel\">Cancel</button></td>";
+        dialog_innerHTML += "</tr></table>";
+        dialog.innerHTML = dialog_innerHTML;
+
+        dialog.querySelector("#sr1").textContent = "Default";
+        dialog.querySelector("#sr2").textContent = "+";
+        dialog.querySelector("#sr3").textContent = "-";
+        dialog.querySelector("#sr4").textContent = dialogSamplerate[dialogSamplerateIdx][0] + "";
+        dialog.querySelector("#sr5").textContent = dialogSamplerate[dialogSamplerateIdx][1] + "";
+        dialog.querySelector("#sr6").textContent = dialogSamplerate[dialogSamplerateIdx][2] + "";
+
+        dialog.querySelector("#sr1").onclick = () => {
+            dialog.querySelector("#dialogSamplerate").value = "0";
+        }
+
+        dialog.querySelector("#sr2").onclick = () => {
+            const temp = parseInt(dialog.querySelector("#dialogSamplerate").value, 10);
+            if (temp) dialog.querySelector("#dialogSamplerate").value = Math.round(temp * 2);
+            dialogSamplerateIdx++;
+            if (dialogSamplerateIdx >= dialogSamplerate.length) dialogSamplerateIdx = 0;
+            dialog.querySelector("#sr4").textContent = dialogSamplerate[dialogSamplerateIdx][0] + "";
+            dialog.querySelector("#sr5").textContent = dialogSamplerate[dialogSamplerateIdx][1] + "";
+            dialog.querySelector("#sr6").textContent = dialogSamplerate[dialogSamplerateIdx][2] + "";
+        }
+
+        dialog.querySelector("#sr3").onclick = () => {
+            const temp = parseInt(dialog.querySelector("#dialogSamplerate").value, 10);
+            if (temp) dialog.querySelector("#dialogSamplerate").value = Math.round(temp / 2);
+            dialogSamplerateIdx--;
+            if (dialogSamplerateIdx < 0) dialogSamplerateIdx = dialogSamplerate.length - 1;
+            dialog.querySelector("#sr4").textContent = dialogSamplerate[dialogSamplerateIdx][0] + "";
+            dialog.querySelector("#sr5").textContent = dialogSamplerate[dialogSamplerateIdx][1] + "";
+            dialog.querySelector("#sr6").textContent = dialogSamplerate[dialogSamplerateIdx][2] + "";
+        }
+
+        dialog.querySelector("#sr4").onclick = () => {
+            dialog.querySelector("#dialogSamplerate").value = dialogSamplerate[dialogSamplerateIdx][0] + "";
+        }
+
+        dialog.querySelector("#sr5").onclick = () => {
+            dialog.querySelector("#dialogSamplerate").value = dialogSamplerate[dialogSamplerateIdx][1] + "";
+        }
+
+        dialog.querySelector("#sr6").onclick = () => {
+            dialog.querySelector("#dialogSamplerate").value = dialogSamplerate[dialogSamplerateIdx][2] + "";
+        }
+
         
         if (itemName)
         {
@@ -1671,7 +1744,7 @@ function getAudioSettingsDialog(header, itemName, regularExpr, defaultSamplerate
             }
 
             const parsedSpeedFactor = parseInt(dialog.querySelector("#dialogFactor").value, 10);
-            if (isNaN(parsedSpeedFactor) || parsedSpeedFactor <= 0) {
+            if (isNaN(parsedSpeedFactor) || parsedSpeedFactor == 0) {
                 alert(MSG_AUDIOSETTINGS_VERIFY_FACTOR);
                 return null;
             }
@@ -1853,7 +1926,7 @@ async function openFileFolderDialogAndAdd(isFolder) {
             return;
         }
 
-        // Utwórz input do wyboru folderu
+        // Utwórz input do wyboru plików lub folderu
         const input = document.createElement('input');
         input.type = 'file';
         if (isFolder)
@@ -1867,10 +1940,12 @@ async function openFileFolderDialogAndAdd(isFolder) {
         }
 
         input.oncancel = function(event) {
+            wasmActionBlock(true);
             reject("cancel");
         };
 
         input.onchange = async function(event) {
+            wasmActionBlock(true);
             const files = event.target.files;
             
             if (files.length === 0) {
@@ -1901,6 +1976,18 @@ async function openFileFolderDialogAndAdd(isFolder) {
                     // Tablica do przechowywania wszystkich dodanych pozycji
                     const addedItems = [];
                     
+                    // Usuń pliki nie spełniajace wyrażenia regularnego
+                    if (sortedFiles.length > 1)
+                    {
+                        for (let i = sortedFiles.length - 1; i >= 0; i--) {
+                            const file = sortedFiles[i];
+                            const fullPath = file.webkitRelativePath || file.name;
+                            if (!fileFilter.test(fullPath)) {
+                                sortedFiles.splice(i, 1);
+                            }
+                        }
+                    }
+                    
                     // Przetwórz wszystkie posortowane pliki z folderu i podfolderów
                     for (let i = 0; i < sortedFiles.length; i++) {
                         const file = sortedFiles[i];
@@ -1920,15 +2007,6 @@ async function openFileFolderDialogAndAdd(isFolder) {
                         // Przekazuje uciętą nazwę wyświetlaną (bez wspólnego prefiksu)
                         if (typeof wasmSetStatusPlaylistAdd === 'function') {
                             wasmSetStatusPlaylistAdd(i + 1, sortedFiles.length, displayName);
-                        }
-                        
-                        // Sprawdź czy plik spełnia wyrażenie regularne (testuj na pełnej ścieżce)
-                        if (files.length > 1)
-                        {
-                            if (!fileFilter.test(fullPath)) {
-                                // Plik nie spełnia wyrażenia - pomiń go
-                                continue;
-                            }
                         }
                         
                         // Zapisz plik w IndexedDB z parametrami wprowadzonymi przez użytkownika
@@ -1972,17 +2050,7 @@ async function openFileFolderDialogAndAdd(isFolder) {
             }
         };
         
-        input.onerror = function(event) {
-            if (isFolder)
-            {
-                reject(new Error('Select folder dialog error'));
-            }
-            else
-            {
-                reject(new Error('Select file dialog error'));
-            }
-        };
-        
+        wasmActionBlock(false);
         input.click();
     });
 }

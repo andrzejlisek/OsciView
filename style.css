@@ -225,7 +225,7 @@ canvas {
 }
 
 dialog { margin: auto; padding: 16px; }
-dialog p, dialog input { margin-bottom: 12px; }
+dialog p, dialog input { }
 dialog button { padding: 10px 24px; }
 
 .dialog-span {

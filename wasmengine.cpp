@@ -109,6 +109,7 @@ static int audioLength = 0;
 static int audioPos = -1;
 constexpr int audioLengthChunksRecord = 64;
 #define audioPosAlign(x) ((((x) + (seekSamples1 >> 1)) >> seekSamples1Bits) << seekSamples1Bits)
+#define audioPosAlignUnit seekSamples1
 
 constexpr int audioStateStop = 0;
 constexpr int audioStatePauseFwd = 1;
@@ -431,12 +432,19 @@ extern "C"
         }
     }
 
-    static inline bool tickPosFwd(int duration)
+    static inline bool tickPosFwd(int duration, bool clamp)
     {
         audioPos += duration;
         if (audioPos >= (audioLengthChunks - audioChunkSize))
         {
-            audioPos = audioPos - audioLengthChunks + audioChunkSize;
+            if (clamp)
+            {
+                audioPos = audioLengthChunks - audioChunkSize - audioPosAlignUnit;
+            }
+            else
+            {
+                audioPos = audioPos - audioLengthChunks + audioChunkSize;
+            }
             audioPos = audioPosAlign(audioPos);
             return true;
         }
@@ -457,12 +465,19 @@ extern "C"
         }
     }
 
-    static inline bool tickPosRev(int duration)
+    static inline bool tickPosRev(int duration, bool clamp)
     {
         audioPos -= duration;
         if (audioPos < audioChunkSize)
         {
-            audioPos = audioPos + audioLengthChunks - audioChunkSize;
+            if (clamp)
+            {
+                audioPos = audioChunkSize;
+            }
+            else
+            {
+                audioPos = audioPos + audioLengthChunks - audioChunkSize;
+            }
             audioPos = audioPosAlign(audioPos);
             return true;
         }
@@ -530,7 +545,7 @@ extern "C"
 
     void audioControlSeek(int op, int val)
     {
-        bool isPlaying = ((audioState == audioStatePlayFwd)  || (audioState == audioStatePlayFwd));
+        bool isPlaying = ((audioState == audioStatePlayFwd)  || (audioState == audioStatePlayRev));
         bool isPaused  = ((audioState == audioStatePauseFwd) || (audioState == audioStatePauseRev));
         switch (op)
         {
@@ -539,20 +554,20 @@ extern "C"
                 audioPos = audioPosAlign(audioPos);
                 break;
             case -1:
-                if (isPaused)  tickPosRev(seekSamples1);
-                if (isPlaying) tickPosRev(seekSamples3);
+                if (isPaused)  tickPosRev(seekSamples1, true);
+                if (isPlaying) tickPosRev(seekSamples3, true);
                 break;
             case 1:
-                if (isPaused)  tickPosFwd(seekSamples1);
-                if (isPlaying) tickPosFwd(seekSamples3);
+                if (isPaused)  tickPosFwd(seekSamples1, true);
+                if (isPlaying) tickPosFwd(seekSamples3, true);
                 break;
             case -2:
-                if (isPaused)  tickPosRev(seekSamples2);
-                if (isPlaying) tickPosRev(seekSamples4);
+                if (isPaused)  tickPosRev(seekSamples2, true);
+                if (isPlaying) tickPosRev(seekSamples4, true);
                 break;
             case 2:
-                if (isPaused)  tickPosFwd(seekSamples2);
-                if (isPlaying) tickPosFwd(seekSamples4);
+                if (isPaused)  tickPosFwd(seekSamples2, true);
+                if (isPlaying) tickPosFwd(seekSamples4, true);
                 break;
         }
     }
@@ -824,11 +839,11 @@ extern "C"
             bool tickBounded = false;
             if ((audioState == audioStatePlayFwd) || (audioState == audioStatePauseFwd))
             {
-                tickBounded = tickPosFwd(duration);
+                tickBounded = tickPosFwd(duration, false);
             }
             else if ((audioState == audioStatePlayRev) || (audioState == audioStatePauseRev))
             {
-                tickBounded = tickPosRev(duration);
+                tickBounded = tickPosRev(duration, false);
             }
             if (tickBounded && playlistStop && (audioLength > 0))
             {
@@ -1210,11 +1225,11 @@ extern "C"
         osciUpdateParams();
         if (osciTimeBase > 0)
         {
-            std::snprintf(statusBar[1], statusBarSize, "0000,S=%.3f LB=%.3f LW=%.3f T=%.3f B=+%d", osciS_, osciLB_, osciLW_, osciT_, osciTimeBase);
+            std::snprintf(statusBar[1], statusBarSize, "0000,S=%.3f LB=%.3f LW=%.3f DT=%.3f TB=+%d", osciS_, osciLB_, osciLW_, osciT_, osciTimeBase);
         }
         else
         {
-            std::snprintf(statusBar[1], statusBarSize, "0000,S=%.3f LB=%.3f LW=%.3f T=%.3f B=%d", osciS_, osciLB_, osciLW_, osciT_, osciTimeBase);
+            std::snprintf(statusBar[1], statusBarSize, "0000,S=%.3f LB=%.3f LW=%.3f DT=%.3f TB=%d", osciS_, osciLB_, osciLW_, osciT_, osciTimeBase);
         }
         std::snprintf(statusBar[2], statusBarSize, "0000,S=%.3f Z=%.3f AR=%.3f DP=%d W=%d F=%d", osciS_, osciAmplify_, osciAspect_, osciP_, osciW, osciF);
         std::snprintf(osciParams, sizeof(osciParams), templateSave, osciAmplify, osciAspect, osciLB, osciLW, osciT, osciS, osciP, osciW, osciF, osciTimeBase);
@@ -1262,7 +1277,22 @@ extern "C"
     void setSystem(int sysDecimate, int sysAudioBuffer, int sysVolume, int sysPlaylistMode, int sysBank)
     {
         playlistBank = sysBank;
-        const char * plmStr = (sysPlaylistMode == 0) ? "Loop" : ((sysPlaylistMode == 1) ? "Forward" : "Backward");
+        const char * plmStr = nullptr;
+        switch (sysPlaylistMode)
+        {
+            case 1:
+                plmStr = "Forward";
+                break;
+            case 2:
+                plmStr = "Backward";
+                break;
+            case 3:
+                plmStr = "Stop";
+                break;
+            default:
+                plmStr = "Loop";
+                break;
+        }
         playlistStop = (sysPlaylistMode > 0);
         std::snprintf(statusBar[3], statusBarSize, "0000,Decimate=%d Buffer=%d Volume=%d PLM=%s", sysDecimate, sysAudioBuffer, sysVolume, plmStr);
         std::snprintf(statusBar[5], statusBarSize, "0000,Bank=%d", sysBank);

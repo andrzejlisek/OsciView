@@ -1,6 +1,7 @@
 // Algorithm 0 is average, algorithms 1 to 6 are different ways of queue removal
 let resampleAlgorithm = 0;
 let resampleBufferSize = 100;
+let resampleWavChunkBytes = 16 * 1024 * 1024;
 
 
 
@@ -70,152 +71,161 @@ function resampleCalcPriorityDetourExcess(prevX, prevY, currX, currY, nextX, nex
 
 
 
+let resampleProcessArrayOL = null;
+let resampleProcessArrayOR = null;
+let resampleProcessFactor = 1;
+let resampleProcessIndexO = 0;
+let resampleProcessFactorCounter = 0;
+let resampleProcessBufL = null;
+let resampleProcessBufR = null;
+let resampleProcessBufP = null;
+let resampleProcessBufT = null;
+let resampleProcessBufSize = 0;
+let resampleCalcPriorityFunc = null;
 
-
-
-function resampleProcess(arrayIL, arrayIR, arrayOL, arrayOR, arraySize, factor)
+function resampleCalcPriorityFuncWork(k)
 {
-    const bufSize = resampleBufferSize;
+    resampleProcessBufP[k] = resampleCalcPriorityFunc(resampleProcessBufL[k-1], resampleProcessBufR[k-1], resampleProcessBufL[k], resampleProcessBufR[k], resampleProcessBufL[k+1], resampleProcessBufR[k+1], resampleProcessBufT[k-1], resampleProcessBufT[k]);
+}
+
+function resamplePrepare(arraySize, factor)
+{
+    if (arraySize <= 0) return false;
+    resampleProcessBufSize = (Number.isInteger(resampleBufferSize) && resampleBufferSize >= 3) ? resampleBufferSize : 3;
+
+    resampleProcessArrayOL = new Float32Array(resampleAlgorithm == 0 ? arraySize : (arraySize + resampleProcessBufSize));
+    resampleProcessArrayOR = new Float32Array(resampleAlgorithm == 0 ? arraySize : (arraySize + resampleProcessBufSize));
+    resampleProcessFactor = factor;
+    resampleProcessIndexO = 0;
+    resampleProcessFactorCounter = 0;
 
     if (!(factor >= 1) || !Number.isInteger(factor)) throw new Error("Resampling factor must be an integer >= 1");
-    if (arraySize <= 0) return;
+    
+    if (resampleAlgorithm == 0)
+    {
+        return true;
+    }
+    
+    resampleProcessBufL = new Float32Array(resampleProcessBufSize);
+    resampleProcessBufR = new Float32Array(resampleProcessBufSize);
+    resampleProcessBufP = new Float64Array(resampleProcessBufSize);
+    resampleProcessBufT = new Uint32Array(resampleProcessBufSize);
+
+    switch (resampleAlgorithm)
+    {
+        case 1: resampleCalcPriorityFunc = resampleCalcPriorityArea; break;
+        case 2: resampleCalcPriorityFunc = resampleCalcPrioritySED; break;
+        case 3: resampleCalcPriorityFunc = resampleCalcPriorityDistance; break;
+        case 4: resampleCalcPriorityFunc = resampleCalcPriorityTurnAngle; break;
+        case 5: resampleCalcPriorityFunc = resampleCalcPriorityDetourRatio; break;
+        case 6: resampleCalcPriorityFunc = resampleCalcPriorityDetourExcess; break;
+    }
+    if (!resampleCalcPriorityFunc) throw new Error("Unknown resampling algorithm: " + resampleAlgorithm);
+
+
+}
+
+
+function resampleProcess(arrayIL, arrayIR)
+{
+    let arraySize = arrayIL.length;
+    const arrLen = resampleProcessArrayOL.length;
 
     // Algorithm 0: simple average of `factor` consecutive samples
     if (resampleAlgorithm == 0)
     {
-        const inv = 1 / factor;
-        for (let i = 0, j = 0; i < arraySize; i++)
+        const inv = 1 / resampleProcessFactor;
+        for (let i = 0; i < arraySize; i++)
         {
-            let tempL = 0;
-            let tempR = 0;
-            for (let ii = 0; ii < factor; ii++, j++)
+            resampleProcessArrayOL[resampleProcessIndexO] += (arrayIL[i] * inv);
+            resampleProcessArrayOR[resampleProcessIndexO] += (arrayIR[i] * inv);
+            resampleProcessFactorCounter++;
+            if (resampleProcessFactorCounter >= resampleProcessFactor)
             {
-                tempL += arrayIL[j];
-                tempR += arrayIR[j];
+                resampleProcessFactorCounter = 0;
+                resampleProcessIndexO++;
+                if (resampleProcessIndexO >= arrLen)
+                {
+                    return;
+                }
             }
-            arrayOL[i] = tempL * inv;
-            arrayOR[i] = tempR * inv;
         }
         return;
     }
 
-    // Algorithms 1..6: queue of points with removal of least important ones
-    let calcFunc = null;
-    switch (resampleAlgorithm)
-    {
-        case 1: calcFunc = resampleCalcPriorityArea; break;
-        case 2: calcFunc = resampleCalcPrioritySED; break;
-        case 3: calcFunc = resampleCalcPriorityDistance; break;
-        case 4: calcFunc = resampleCalcPriorityTurnAngle; break;
-        case 5: calcFunc = resampleCalcPriorityDetourRatio; break;
-        case 6: calcFunc = resampleCalcPriorityDetourExcess; break;
-    }
-    if (!calcFunc) throw new Error("Unknown resampling algorithm: " + resampleAlgorithm);
-    if (!Number.isInteger(bufSize) || bufSize < 3 || factor < 2) throw new Error("Queue must have at least 3 points and factor >= 2");
+    const bufSize = (Number.isInteger(resampleBufferSize) && resampleBufferSize >= 3) ? resampleBufferSize : 3;
+    const lastIdx = bufSize - 1;
+    const lastIdx1 = lastIdx - 1;
 
-    // Queue has `queueLen` places. After adding samples it is full, and after each iteration
-    // (removing one sample from the middle or removing one from the beginning) one empty place remains at the end.
-    const queueLen = bufSize;
-    const lastIdx = queueLen - 1;
-    const total = arraySize * factor;       // liczba próbek źródłowych do przetworzenia
-
-    const bufL = new Float32Array(queueLen);
-    const bufR = new Float32Array(queueLen);
-    const bufP = new Float64Array(queueLen);    // priorytety w podwójnej precyzji
-    const bufT = new Uint32Array(queueLen);
-
-    const calcP = (k) => {
-        bufP[k] = calcFunc(bufL[k-1], bufR[k-1], bufL[k], bufR[k], bufL[k+1], bufR[k+1], bufT[k-1], bufT[k]);
-    };
-
-    // Startup: queue is pre-filled with first sample (without artificial jump to zero).
-    // Zero priorities cause these points to be removed first.
-    for (let k = 0; k < lastIdx; k++)
-    {
-        bufL[k] = arrayIL[0];
-        bufR[k] = arrayIR[0];
-        bufT[k] = 1;
-    }
-
-    // At the end of recording, the queue is filled with repetition of the last sample (also without jump to zero)
-    const endL = arrayIL[total - 1];
-    const endR = arrayIR[total - 1];
-
-    let src = 0;                // number of next source sample
-    let phase = 0;              // modulo counter of factor, e.g. 0, 1, 2, 3, 0, 1, 2, 3 for factor == 4
-    let skip = Math.ceil(queueLen / factor) - 1;   // how many first removed samples are startup filling
-    let written = 0;            // number of written destination samples
-
-    // One loop rotation is one source sample.
-    // Number of rotations comes out: recording length + queue length (in source samples).
-    while (written < arraySize)
+    for (let i = 0; i < arraySize; i++)
     {
         // Adding sample to the last (free) place of the queue
-        if (src < total)
-        {
-            bufL[lastIdx] = arrayIL[src];
-            bufR[lastIdx] = arrayIR[src];
-            bufT[lastIdx] = 1;
-        }
-        else
-        {
-            bufL[lastIdx] = endL;
-            bufR[lastIdx] = endR;
-            bufT[lastIdx] = 1;
-        }
-        src++;
+        resampleProcessBufL[lastIdx] = arrayIL[i];
+        resampleProcessBufR[lastIdx] = arrayIR[i];
+        resampleProcessBufT[lastIdx] = 1;
 
         // Previous last sample now has two neighbors, so we can calculate its priority
-        calcP(lastIdx - 1);
+        resampleCalcPriorityFuncWork(lastIdx1);
 
-        phase++;
-        if (phase === factor)
+        resampleProcessFactorCounter++;
+        if (resampleProcessFactorCounter === resampleProcessFactor)
         {
-            phase = 0;
+            resampleProcessFactorCounter = 0;
 
-            // Counter wrapped: we remove one destination sample from the beginning of the queue
-            if (skip > 0)
-            {
-                skip--;
-            }
-            else
-            {
-                arrayOL[written] = bufL[0];
-                arrayOR[written] = bufR[0];
-                written++;
-            }
+            resampleProcessArrayOL[resampleProcessIndexO] = resampleProcessBufL[0];
+            resampleProcessArrayOR[resampleProcessIndexO] = resampleProcessBufR[0];
+            resampleProcessIndexO++;
 
-            bufL.copyWithin(0, 1, queueLen);
-            bufR.copyWithin(0, 1, queueLen);
-            bufP.copyWithin(0, 1, queueLen);
-            bufT.copyWithin(0, 1, queueLen);
+            resampleProcessBufL.copyWithin(0, 1, bufSize);
+            resampleProcessBufR.copyWithin(0, 1, bufSize);
+            resampleProcessBufP.copyWithin(0, 1, bufSize);
+            resampleProcessBufT.copyWithin(0, 1, bufSize);
         }
         else
         {
             // Remove one sample from the middle (first and last are protected).
             // With ties, the sample closest to the beginning of the queue wins.
-            let minVal = bufP[1];
+            let minVal = resampleProcessBufP[1];
             let minIdx = 1;
             for (let k = 2; k < lastIdx; k++)
             {
-                if (minVal > bufP[k])
+                if (minVal > resampleProcessBufP[k])
                 {
-                    minVal = bufP[k];
+                    minVal = resampleProcessBufP[k];
                     minIdx = k;
                 }
             }
 
-            bufT[minIdx - 1] += bufT[minIdx];        // predecessor gap increases by removed point gap
-            bufL.copyWithin(minIdx, minIdx + 1, queueLen);
-            bufR.copyWithin(minIdx, minIdx + 1, queueLen);
-            bufP.copyWithin(minIdx, minIdx + 1, queueLen);
-            bufT.copyWithin(minIdx, minIdx + 1, queueLen);
+            resampleProcessBufT[minIdx - 1] += resampleProcessBufT[minIdx];        // predecessor gap increases by removed point gap
+            resampleProcessBufL.copyWithin(minIdx, minIdx + 1, bufSize);
+            resampleProcessBufR.copyWithin(minIdx, minIdx + 1, bufSize);
+            resampleProcessBufP.copyWithin(minIdx, minIdx + 1, bufSize);
+            resampleProcessBufT.copyWithin(minIdx, minIdx + 1, bufSize);
 
             // Priority before removed sample (if not first sample of queue)
-            if (minIdx > 1) calcP(minIdx - 1);
+            if (minIdx > 1) resampleCalcPriorityFuncWork(minIdx - 1);
 
             // Priority after removed sample (if not last sample of queue)
-            if (minIdx < lastIdx - 1) calcP(minIdx);
+            if (minIdx < lastIdx1) resampleCalcPriorityFuncWork(minIdx);
+        }
+    }
+}
+
+function resampleFinish()
+{
+    if (resampleAlgorithm == 0) return;
+
+    const bufSize = (Number.isInteger(resampleBufferSize) && resampleBufferSize >= 3) ? resampleBufferSize : 3;
+    const arrLen = resampleProcessArrayOL.length;
+
+    for (let i = 0; i < bufSize; i++)
+    {
+        resampleProcessArrayOL[resampleProcessIndexO] = resampleProcessBufL[bufSize];
+        resampleProcessArrayOR[resampleProcessIndexO] = resampleProcessBufR[bufSize];
+        resampleProcessIndexO++;
+        if (resampleProcessIndexO >= arrLen)
+        {
+            return;
         }
     }
 }
@@ -243,28 +253,34 @@ async function resampleReadFile(blob, samplerate, factor)
 
 
     let tempL_i, tempR_i, arrayLen;
-    const dec = blob.size > (64 * 1024 * 1024) ? await decodeWavInChunks(blob, fileSamplerate) : null;
+    const dec = blob.size > resampleWavChunkBytes ? await decodeWavInChunks(blob, fileSamplerate, factor) : null;
     if (dec) {
         tempL_i = dec.L; tempR_i = dec.R; arrayLen = dec.length;
+        factor = 1;
     } else {
         const audioBuffer = await (new OfflineAudioContext(2, 1, fileSamplerate)).decodeAudioData(await blobToArrayBuffer(blob));
         tempL_i = audioBuffer.getChannelData(0);
         tempR_i = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : tempL_i;
         arrayLen = audioBuffer.length;
     }
-    
+
     if (factor == 1) {
         return  { smp: fileSamplerate, dataL: tempL_i, dataR: tempR_i };
     } else {
-        const resampleArraySize = Math.floor(arrayLen / factor)
-        const arrayOL = new Float32Array(resampleArraySize);
-        const arrayOR = new Float32Array(resampleArraySize);
-        resampleProcess(tempL_i, tempR_i, arrayOL, arrayOR, resampleArraySize, factor);
+        const resampleArraySize = Math.floor(arrayLen / factor);
+        resamplePrepare(resampleArraySize, factor);
+        resampleProcess(tempL_i, tempR_i);
+        resampleFinish();
+        const arrayOL = resampleProcessArrayOL;
+        const arrayOR = resampleProcessArrayOR;
+        resampleProcessArrayOL = null;
+        resampleProcessArrayOR = null;
         return { smp: fileSamplerate, dataL: arrayOL, dataR: arrayOR };
     }
 }
 
-async function decodeWavInChunks(blob, ctxRate, chunkBytes = 16 * 1024 * 1024) {
+
+async function decodeWavInChunks(blob, ctxRate, factor) {
     try {
         const headBuf = await blob.slice(0, Math.min(blob.size, 1 << 20)).arrayBuffer();
         const dv = new DataView(headBuf);
@@ -328,37 +344,63 @@ async function decodeWavInChunks(blob, ctxRate, chunkBytes = 16 * 1024 * 1024) {
         // --- preparation ---
         const header = new Uint8Array(headBuf.slice(0, dataStart));          // header copy
         const hdv = new DataView(header.buffer);
-        const step = Math.floor(chunkBytes / blockAlign) * blockAlign;       // block multiple
+        const step = Math.floor(resampleWavChunkBytes / blockAlign) * blockAlign;       // block multiple
         if (step <= 0) return null;
         const blocks = Math.floor(dataSize / blockAlign);
         const dataBytes = blocks * blockAlign;
         const frames = blocks * perBlock;                                    // samples per channel
         if (!frames) return null;
         const expected = Math.floor(frames * ctxRate / fileRate);
-        const est = expected + 4096;
+        const est = expected + (256 * Math.ceil(dataBytes / step));
 
-        const outL = new Float32Array(est);
-        const outR = channels > 1 ? new Float32Array(est) : outL;            // mono: single array
         let written = 0;
 
-        // --- decoding in chunks ---
-        const ctx = new OfflineAudioContext(2, 1, ctxRate);
-        for (let off = 0; off < dataBytes; off += step) {
-            const len = Math.min(step, dataBytes - off);
-            hdv.setUint32(4, header.length - 8 + len, true);                 // RIFF size
-            hdv.setUint32(sizeFieldPos, len, true);                          // data size
-            const part = new Blob([header, blob.slice(dataStart + off, dataStart + off + len)]);
-            const buf = await ctx.decodeAudioData(await part.arrayBuffer());
-            const n = Math.min(buf.length, est - written);
-            outL.set(buf.getChannelData(0).subarray(0, n), written);
-            if (outR !== outL)
-                outR.set(buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0).subarray(0, n), written);
-            written += n;
-        }
+        if (factor > 1)
+        {
+            // --- decoding in chunks ---
+            resamplePrepare(Math.round(est / factor), factor);
+            const ctx = new OfflineAudioContext(2, 1, ctxRate);
+            for (let off = 0; off < dataBytes; off += step) {
+                const len = Math.min(step, dataBytes - off);
+                hdv.setUint32(4, header.length - 8 + len, true);                 // RIFF size
+                hdv.setUint32(sizeFieldPos, len, true);                          // data size
+                const part = new Blob([header, blob.slice(dataStart + off, dataStart + off + len)]);
+                const buf = await ctx.decodeAudioData(await part.arrayBuffer());
+                const n = Math.min(buf.length, est - written);
+                resampleProcess(buf.getChannelData(0).subarray(0, n), buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0).subarray(0, n));
+                written += n;
+            }
+            resampleFinish();
 
-        if (written < expected * 0.98) return null;                          // truncated or empty: fallback
-        const L = outL.subarray(0, written);
-        return { L, R: outR === outL ? L : outR.subarray(0, written), length: written };
+            if (written < expected * 0.98) return null;                          // truncated or empty: fallback
+            const lengthOut = Math.round(written / factor);
+            const L = resampleProcessArrayOL.subarray(0, lengthOut);
+            return { L, R: resampleProcessArrayOR === resampleProcessArrayOL ? L : resampleProcessArrayOR.subarray(0, lengthOut), length: lengthOut };
+        }
+        else
+        {
+            const outL = new Float32Array(est);
+            const outR = channels > 1 ? new Float32Array(est) : outL;            // mono: single array
+
+            // --- decoding in chunks ---
+            const ctx = new OfflineAudioContext(2, 1, ctxRate);
+            for (let off = 0; off < dataBytes; off += step) {
+                const len = Math.min(step, dataBytes - off);
+                hdv.setUint32(4, header.length - 8 + len, true);                 // RIFF size
+                hdv.setUint32(sizeFieldPos, len, true);                          // data size
+                const part = new Blob([header, blob.slice(dataStart + off, dataStart + off + len)]);
+                const buf = await ctx.decodeAudioData(await part.arrayBuffer());
+                const n = Math.min(buf.length, est - written);
+                outL.set(buf.getChannelData(0).subarray(0, n), written);
+                if (outR !== outL)
+                    outR.set(buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0).subarray(0, n), written);
+                written += n;
+            }
+
+            if (written < expected * 0.98) return null;                          // truncated or empty: fallback
+            const L = outL.subarray(0, written);
+            return { L, R: outR === outL ? L : outR.subarray(0, written), length: written };
+        }
     } catch (e) {
         return null;
     }

@@ -265,6 +265,10 @@ function audioEventHandler(audioProcessingEvent, ctx) {
             {
                 playlistPrev(ctx, true, s);
             }
+            else
+            {
+                waitForAudioStop();
+            }
         });
     }
 }

@@ -763,11 +763,21 @@
                         // Wait for complete stop, then perform action
                         await waitForAudioStop();
                         if (confirm(MSG_CONFIRM_RESET_DATABASE)) {
-                            await resetPlaylistDatabase().then(() => {
-                                // After database deletion, reinitialize playlist
-                                initPlaylistDatabase().then(() => {
-                                    initPlaylist();
-                                });
+                            wasmActionBlock(true);
+                            const loadingOverlay = document.getElementById('loading-overlay');
+                            if (loadingOverlay)
+                            {
+                                loadingOverlay.style.opacity = '0';
+                                loadingOverlay.style.visibility = 'visible';
+                                loadingOverlay.style.opacity = '1';
+                                loadingOverlay.style.transition = 'opacity 0.3s ease-out';
+                            }
+                            resetPlaylistDatabase().then(() => {
+                                location.reload();
+                                //const loadingOverlayText = document.getElementById('loading-text');
+                                //if (loadingOverlayText) {
+                                //    loadingOverlayText.textContent = "REFRESH PAGE";
+                                //}
                             }).catch(error => {
                             });
                         }
@@ -1017,7 +1027,7 @@
                             return;
                         }
                         // Handle PLM button - cyclic change of PlaylistMode: 0, 1, 2
-                        PlaylistMode = (PlaylistMode + 1) % 3;
+                        PlaylistMode = (PlaylistMode + 1) % 4;
                         wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank);
 
                         // Save new PlaylistMode value to IndexedDB
@@ -1104,7 +1114,7 @@
                 loadingOverlay.style.opacity = '0';
                 loadingOverlay.style.transition = 'opacity 0.3s ease-out';
                 setTimeout(() => {
-                    loadingOverlay.remove();
+                    loadingOverlay.style.visibility = "hidden";
                 }, 300);
             }
             
