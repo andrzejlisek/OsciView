@@ -222,6 +222,8 @@ async function systemSetup() {
         dialog_innerHTML += "<td style=\"padding:0;width:33.3%\"><input class=\"dialog-text\" type=\"number\" id=\"osciColor0R\" min=\"0\" max=\"255\"></td>";
         dialog_innerHTML += "<td style=\"padding:0;width:33.3%\"><input class=\"dialog-text\" type=\"number\" id=\"osciColor0G\" min=\"0\" max=\"255\"></td>";
         dialog_innerHTML += "<td style=\"padding:0;width:33.3%\"><input class=\"dialog-text\" type=\"number\" id=\"osciColor0B\" min=\"0\" max=\"255\"></td>";
+        dialog_innerHTML += "</tr><tr>";
+        dialog_innerHTML += "<td colspan=\"3\" style=\"padding:0;width:33.3%\"><input class=\"dialog-btn\" type=\"color\" id=\"osciColor0C\"></td>";
         dialog_innerHTML += "</tr></table>";
         dialog_innerHTML += "<br>";
 
@@ -230,6 +232,8 @@ async function systemSetup() {
         dialog_innerHTML += "<td style=\"padding:0;width:33.3%\"><input class=\"dialog-text\" type=\"number\" id=\"osciColor1R\" min=\"0\" max=\"255\"></td>";
         dialog_innerHTML += "<td style=\"padding:0;width:33.3%\"><input class=\"dialog-text\" type=\"number\" id=\"osciColor1G\" min=\"0\" max=\"255\"></td>";
         dialog_innerHTML += "<td style=\"padding:0;width:33.3%\"><input class=\"dialog-text\" type=\"number\" id=\"osciColor1B\" min=\"0\" max=\"255\"></td>";
+        dialog_innerHTML += "</tr><tr>";
+        dialog_innerHTML += "<td colspan=\"3\" style=\"padding:0;width:33.3%\"><input class=\"dialog-btn\" type=\"color\" id=\"osciColor1C\"></td>";
         dialog_innerHTML += "</tr></table>";
         dialog_innerHTML += "<br>";
 
@@ -253,12 +257,48 @@ async function systemSetup() {
         dialog.querySelector("#osciColor0R").value = parseInt(systemColor0.substring(1, 3), 16);
         dialog.querySelector("#osciColor0G").value = parseInt(systemColor0.substring(3, 5), 16);
         dialog.querySelector("#osciColor0B").value = parseInt(systemColor0.substring(5, 7), 16);
+        dialog.querySelector("#osciColor0C").value = systemColor0;
 
         dialog.querySelector("#osciColor1R").value = parseInt(systemColor1.substring(1, 3), 16);
         dialog.querySelector("#osciColor1G").value = parseInt(systemColor1.substring(3, 5), 16);
         dialog.querySelector("#osciColor1B").value = parseInt(systemColor1.substring(5, 7), 16);
+        dialog.querySelector("#osciColor1C").value = systemColor1;
 
         dialog.querySelector("#fileFilter").value = systemFileFilterPattern;
+
+        const colorFunc1 = (n) => {
+            const cR = parseInt(dialog.querySelector("#osciColor" + n + "R").value);
+            const cG = parseInt(dialog.querySelector("#osciColor" + n + "G").value);
+            const cB = parseInt(dialog.querySelector("#osciColor" + n + "B").value);
+            const cC = "#" + cR.toString(16).padStart(2, '0') + cG.toString(16).padStart(2, '0') + cB.toString(16).padStart(2, '0');
+            dialog.querySelector("#osciColor" + n + "C").value = cC;
+        }
+
+        const colorFunc2 = (n) => {
+            const cC = dialog.querySelector("#osciColor" + n + "C").value;
+            dialog.querySelector("#osciColor" + n + "R").value = parseInt(cC.substring(1, 3), 16);
+            dialog.querySelector("#osciColor" + n + "G").value = parseInt(cC.substring(3, 5), 16);
+            dialog.querySelector("#osciColor" + n + "B").value = parseInt(cC.substring(5, 7), 16);
+        }
+        
+        dialog.querySelector("#osciColor0R").onchange = () => { colorFunc1("0"); }
+        dialog.querySelector("#osciColor0G").onchange = () => { colorFunc1("0"); }
+        dialog.querySelector("#osciColor0B").onchange = () => { colorFunc1("0"); }
+        dialog.querySelector("#osciColor1R").onchange = () => { colorFunc1("1"); }
+        dialog.querySelector("#osciColor1G").onchange = () => { colorFunc1("1"); }
+        dialog.querySelector("#osciColor1B").onchange = () => { colorFunc1("1"); }
+        dialog.querySelector("#osciColor0R").oninput  = () => { colorFunc1("0"); }
+        dialog.querySelector("#osciColor0G").oninput  = () => { colorFunc1("0"); }
+        dialog.querySelector("#osciColor0B").oninput  = () => { colorFunc1("0"); }
+        dialog.querySelector("#osciColor1R").oninput  = () => { colorFunc1("1"); }
+        dialog.querySelector("#osciColor1G").oninput  = () => { colorFunc1("1"); }
+        dialog.querySelector("#osciColor1B").oninput  = () => { colorFunc1("1"); }
+
+        dialog.querySelector("#osciColor0C").onchange = () => { colorFunc2("0"); }
+        dialog.querySelector("#osciColor0C").oninput  = () => { colorFunc2("0"); }
+        dialog.querySelector("#osciColor1C").onchange = () => { colorFunc2("1"); }
+        dialog.querySelector("#osciColor1C").oninput  = () => { colorFunc2("1"); }
+
 
         dialog.querySelector("#dialogCloseOK").onclick = async () => {
             PlaylistMode = dialog.querySelector("#playlistMode").selectedIndex;
