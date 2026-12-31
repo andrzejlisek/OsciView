@@ -69,7 +69,7 @@ function wasmAllocTexture(width, height) {
 }
 
 
-
+let wasmGLInit = false;
 
 function wasmPresentResize()
 {
@@ -81,24 +81,28 @@ function wasmPresentResize()
       gl.viewport(0, 0, wasmTickWidth, wasmTickHeight);
       gl.bindTexture(gl.TEXTURE_2D, wasmGLTex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, wasmTickWidth, wasmTickHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      wasmGLInit = true;
   }
 }
 
 
 function wasmPresent() {
-  if (wasmCompatible)
+  if (wasmGLInit)
   {
+    if (wasmCompatible)
+    {
         wasmGL.putImageData(wasmScreenImageData, 0, 0);
         return;
-  }
-  else
-  {
+    }
+    else
+    {
       if (wasmGLLost) return;
       const gl = wasmGL;
       gl.bindTexture(gl.TEXTURE_2D, wasmGLTex);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, wasmTickWidth, wasmTickHeight,
                        gl.RGBA, gl.UNSIGNED_BYTE, wasmModule.HEAPU8, wasmScreenPtr);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
   }
 }
 

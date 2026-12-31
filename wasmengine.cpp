@@ -40,9 +40,9 @@ static float * screenDataWindowOldPtr = 0;
 
 
 static int seekSamples1 = 128;
-static int seekSamples2 = 128 * 32;
-static int seekSamples3 = 65536;
-static int seekSamples4 = 65536 * 8;
+static int seekSamples2 = 2048;
+static int seekSamples3 = 32768;
+static int seekSamples4 = 524288;
 static int seekSamples1Bits = 7;
 
 static float osciFactor = 1000;
@@ -142,7 +142,17 @@ static int playlistBank = -1;
 
 
 
-
+unsigned int color0R = 0;
+unsigned int color0G = 0;
+unsigned int color0B = 0;
+unsigned int color0Calc = 16800000;
+unsigned int color1R = 255;
+unsigned int color1G = 255;
+unsigned int color1B = 255;
+unsigned int color1Calc = 16800000;
+unsigned char colorValueToByteR[65536];
+unsigned char colorValueToByteG[65536];
+unsigned char colorValueToByteB[65536];
 
 
 
@@ -197,9 +207,9 @@ void resizePrepareScreen()
     int i_ = 0;
     for (int i = 0; i < screenW; i++)
     {
-        screenDataRowPattern[i_ + 0] = 0;
-        screenDataRowPattern[i_ + 1] = 0;
-        screenDataRowPattern[i_ + 2] = 0;
+        screenDataRowPattern[i_ + 0] = color0R;
+        screenDataRowPattern[i_ + 1] = color0G;
+        screenDataRowPattern[i_ + 2] = color0B;
         screenDataRowPattern[i_ + 3] = 255;
         i_ += 4;
     }
@@ -365,6 +375,32 @@ void osciUpdateParams()
     }
 
 
+    int color0Calc_ = color0R * 65536 + color0G * 256 + color0B;
+    int color1Calc_ = color1R * 65536 + color1G * 256 + color1B;
+
+    if ((color0Calc != color0Calc_) || (color1Calc != color1Calc_))
+    {
+        color0Calc = color0Calc_;
+        color1Calc = color1Calc_;
+        int color0R_ = srgbByteToValueLUT[color0R];
+        int color0G_ = srgbByteToValueLUT[color0G];
+        int color0B_ = srgbByteToValueLUT[color0B];
+        int color1R_ = srgbByteToValueLUT[color1R];
+        int color1G_ = srgbByteToValueLUT[color1G];
+        int color1B_ = srgbByteToValueLUT[color1B];
+        for (int i = 0; i < 65536; i++)
+        {
+            long long tempR = static_cast<long long>(i) * static_cast<long long>(color1R_ - color0R_) / 65535LL + static_cast<long long>(color0R_);
+            long long tempG = static_cast<long long>(i) * static_cast<long long>(color1G_ - color0G_) / 65535LL + static_cast<long long>(color0G_);
+            long long tempB = static_cast<long long>(i) * static_cast<long long>(color1B_ - color0B_) / 65535LL + static_cast<long long>(color0B_);
+            colorValueToByteR[i] = srgbValueToByteLUT[std::clamp(static_cast<int>(tempR), 0, 65535)];
+            colorValueToByteG[i] = srgbValueToByteLUT[std::clamp(static_cast<int>(tempG), 0, 65535)];
+            colorValueToByteB[i] = srgbValueToByteLUT[std::clamp(static_cast<int>(tempB), 0, 65535)];
+        }
+        screenDataWindow = osciW + 1;
+    }
+
+
     screenDataWindowScreenS = osciW * screenS;
     if (screenDataWindow != osciW)
     {
@@ -376,7 +412,7 @@ void osciUpdateParams()
         memset(screenData, 0, screenS * screenDataWindow * sizeof(float));
     }
     scopeUseBoundsClear = true;
-    
+
     paintPrepare(osciF, screenX, screenY);
 }
 
@@ -516,7 +552,7 @@ extern "C"
             case audioStatePlayFwd:
                 if (reverse && (audioLength > 0))
                 {
-                    audioState = audioStatePlayRev;
+                    audioState = audioStatePauseRev;
                 }
                 else
                 {
@@ -530,7 +566,7 @@ extern "C"
                 }
                 else
                 {
-                    audioState = audioStatePlayFwd;
+                    audioState = audioStatePauseFwd;
                 }
                 break;
         }
@@ -941,12 +977,12 @@ extern "C"
 
                         for (int x = tickDecayBoundXmin; x <= tickDecayBoundXmax; x++)
                         {
-                            const float val = screenData[ptr_i];
-                            const unsigned char temp = srgbValueToByteLUT[static_cast<int>(std::min(std::max(val * levelScale + levelOffset, 0.0f), levelRange))];
+                            const float val = std::min(std::max(screenData[ptr_i] * levelScale + levelOffset, 0.0f), levelRange);
+                            const int valI = static_cast<int>(val);
 
-                            ptr_o[0] = temp;
-                            ptr_o[1] = temp;
-                            ptr_o[2] = temp;
+                            ptr_o[0] = colorValueToByteR[valI];
+                            ptr_o[1] = colorValueToByteG[valI];
+                            ptr_o[2] = colorValueToByteB[valI];
 
                             ptr_i++;
                             ptr_o += 4;
@@ -964,12 +1000,12 @@ extern "C"
 
                         for (int x = tickDecayBoundXmin; x <= tickDecayBoundXmax; x++)
                         {
-                            const float val = screenData[ptr_i] + screenData[ptr_i + screenS_1];
-                            const unsigned char temp = srgbValueToByteLUT[static_cast<int>(std::min(std::max(val * levelScale + levelOffset, 0.0f), levelRange))];
+                            const float val = std::min(std::max((screenData[ptr_i] + screenData[ptr_i + screenS_1]) * levelScale + levelOffset, 0.0f), levelRange);
+                            const int valI = static_cast<int>(val);
 
-                            ptr_o[0] = temp;
-                            ptr_o[1] = temp;
-                            ptr_o[2] = temp;
+                            ptr_o[0] = colorValueToByteR[valI];
+                            ptr_o[1] = colorValueToByteG[valI];
+                            ptr_o[2] = colorValueToByteB[valI];
 
                             ptr_i++;
                             ptr_o += 4;
@@ -987,12 +1023,12 @@ extern "C"
 
                         for (int x = tickDecayBoundXmin; x <= tickDecayBoundXmax; x++)
                         {
-                            const float val = screenData[ptr_i] + screenData[ptr_i + screenS_1] + screenData[ptr_i + screenS_2];
-                            const unsigned char temp = srgbValueToByteLUT[static_cast<int>(std::min(std::max(val * levelScale + levelOffset, 0.0f), levelRange))];
+                            const float val = std::min(std::max((screenData[ptr_i] + screenData[ptr_i + screenS_1] + screenData[ptr_i + screenS_2]) * levelScale + levelOffset, 0.0f), levelRange);
+                            const int valI = static_cast<int>(val);
 
-                            ptr_o[0] = temp;
-                            ptr_o[1] = temp;
-                            ptr_o[2] = temp;
+                            ptr_o[0] = colorValueToByteR[valI];
+                            ptr_o[1] = colorValueToByteG[valI];
+                            ptr_o[2] = colorValueToByteB[valI];
 
                             ptr_i++;
                             ptr_o += 4;
@@ -1010,12 +1046,12 @@ extern "C"
 
                         for (int x = tickDecayBoundXmin; x <= tickDecayBoundXmax; x++)
                         {
-                            const float val = screenData[ptr_i] + screenData[ptr_i + screenS_1] + screenData[ptr_i + screenS_2] + screenData[ptr_i + screenS_3];
-                            const unsigned char temp = srgbValueToByteLUT[static_cast<int>(std::min(std::max(val * levelScale + levelOffset, 0.0f), levelRange))];
+                            const float val = std::min(std::max((screenData[ptr_i] + screenData[ptr_i + screenS_1] + screenData[ptr_i + screenS_2] + screenData[ptr_i + screenS_3]) * levelScale + levelOffset, 0.0f), levelRange);
+                            const int valI = static_cast<int>(val);
 
-                            ptr_o[0] = temp;
-                            ptr_o[1] = temp;
-                            ptr_o[2] = temp;
+                            ptr_o[0] = colorValueToByteR[valI];
+                            ptr_o[1] = colorValueToByteG[valI];
+                            ptr_o[2] = colorValueToByteB[valI];
 
                             ptr_i++;
                             ptr_o += 4;
@@ -1033,12 +1069,12 @@ extern "C"
 
                         for (int x = tickDecayBoundXmin; x <= tickDecayBoundXmax; x++)
                         {
-                            const float val = screenData[ptr_i] + screenData[ptr_i + screenS_1] + screenData[ptr_i + screenS_2] + screenData[ptr_i + screenS_3] + screenData[ptr_i + screenS_4];
-                            const unsigned char temp = srgbValueToByteLUT[static_cast<int>(std::min(std::max(val * levelScale + levelOffset, 0.0f), levelRange))];
+                            const float val = std::min(std::max((screenData[ptr_i] + screenData[ptr_i + screenS_1] + screenData[ptr_i + screenS_2] + screenData[ptr_i + screenS_3] + screenData[ptr_i + screenS_4]) * levelScale + levelOffset, 0.0f), levelRange);
+                            const int valI = static_cast<int>(val);
 
-                            ptr_o[0] = temp;
-                            ptr_o[1] = temp;
-                            ptr_o[2] = temp;
+                            ptr_o[0] = colorValueToByteR[valI];
+                            ptr_o[1] = colorValueToByteG[valI];
+                            ptr_o[2] = colorValueToByteB[valI];
 
                             ptr_i++;
                             ptr_o += 4;
@@ -1062,11 +1098,12 @@ extern "C"
                             {
                                 val += basePtr[ii];
                             }
-                            const unsigned char temp = srgbValueToByteLUT[static_cast<int>(std::min(std::max(val * levelScale + levelOffset, 0.0f), levelRange))];
+                            val = std::min(std::max(val * levelScale + levelOffset, 0.0f), levelRange);
+                            const int valI = static_cast<int>(val);
 
-                            ptr_o[0] = temp;
-                            ptr_o[1] = temp;
-                            ptr_o[2] = temp;
+                            ptr_o[0] = colorValueToByteR[valI];
+                            ptr_o[1] = colorValueToByteG[valI];
+                            ptr_o[2] = colorValueToByteB[valI];
 
                             ptr_i++;
                             ptr_o += 4;
@@ -1195,6 +1232,35 @@ extern "C"
         }
         switch (op[0])
         {
+            case 'C':
+                {
+                    int colorR_ = (val >> 16) & 255;
+                    int colorG_ = (val >> 8) & 255;
+                    int colorB_ = (val) & 255;
+                    if (op[1] == '0')
+                    {
+                        color0R = colorR_;
+                        color0G = colorG_;
+                        color0B = colorB_;
+                        color0Calc = 16800000;
+                    }
+                    if (op[1] == '1')
+                    {
+                        color1R = colorR_;
+                        color1G = colorG_;
+                        color1B = colorB_;
+                        color1Calc = 16800000;
+                    }
+                    int weight0 = 3;
+                    int weight1 = 1;
+                    int colorAveR = srgbValueToByteLUT[(srgbByteToValueLUT[color0R] * weight0 + srgbByteToValueLUT[color1R] * weight1) / (weight0 + weight1)];
+                    int colorAveG = srgbValueToByteLUT[(srgbByteToValueLUT[color0G] * weight0 + srgbByteToValueLUT[color1G] * weight1) / (weight0 + weight1)];
+                    int colorAveB = srgbValueToByteLUT[(srgbByteToValueLUT[color0B] * weight0 + srgbByteToValueLUT[color1B] * weight1) / (weight0 + weight1)];
+                    int colorAve = colorAveR * 65536 + colorAveG * 256 + colorAveB;
+                    osciUpdateParams();
+                    std::snprintf(osciParams, sizeof(osciParams), "%d", colorAve);
+                    return osciParams;
+                }
             case 'Z': osciAmplify = osciAmplify + osciS * val; break;
             case 'R': osciAspect = osciAspect + osciS * val; break;
             case 'T': osciT = osciT + osciS * val; break;
@@ -1277,24 +1343,8 @@ extern "C"
     void setSystem(int sysDecimate, int sysAudioBuffer, int sysVolume, int sysPlaylistMode, int sysBank)
     {
         playlistBank = sysBank;
-        const char * plmStr = nullptr;
-        switch (sysPlaylistMode)
-        {
-            case 1:
-                plmStr = "Forward";
-                break;
-            case 2:
-                plmStr = "Backward";
-                break;
-            case 3:
-                plmStr = "Stop";
-                break;
-            default:
-                plmStr = "Loop";
-                break;
-        }
         playlistStop = (sysPlaylistMode > 0);
-        std::snprintf(statusBar[3], statusBarSize, "0000,Decimate=%d Buffer=%d Volume=%d PLM=%s", sysDecimate, sysAudioBuffer, sysVolume, plmStr);
+        std::snprintf(statusBar[3], statusBarSize, "0000,Decimate=%d Buffer=%d Volume=%d", sysDecimate, sysAudioBuffer, sysVolume);
         std::snprintf(statusBar[5], statusBarSize, "0000,Bank=%d", sysBank);
     }
 

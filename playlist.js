@@ -113,6 +113,8 @@ const BANK_INDEX = 1000000;
 
 let lastSamplerate = 0;
 let lastSpeedFactor = 1;
+let lastResampleAlgorithm = 0;
+let lastResampleBufferSize = 100;
 let lastAttrib = 0;
 
 
@@ -196,6 +198,8 @@ function createDefaultLiveAudioItem(fileBank) {
         samplerate: 0,
         attrib: 0,
         speedFactor: 1,
+        resampleAlg: 0,
+        resampleBuf: 100,
         length: 0,
         order: 0,
         createdAt: new Date().toISOString()
@@ -226,7 +230,7 @@ async function initPlaylist() {
  * @param {number} speedFactor - Speed factor (positive = full save, negative = only locking stage)
  * @returns {Promise<void>}
  */
-async function saveAudioSamplesToCache(fileHash, audioDataL, audioDataR, samplerate, speedFactor = 1) {
+async function saveAudioSamplesToCache(fileHash, audioDataL, audioDataR, samplerate, speedFactor, resampleAlg, resampleBuf) {
     if (USE_AUDIO_SAMPLES_CACHE_MEMORY)
     {
         // 1. Save to global memory dictionary
@@ -247,7 +251,7 @@ async function saveAudioSamplesToCache(fileHash, audioDataL, audioDataR, sampler
         AUDIO_SAMPLES_CACHE.set(fileHash, {
             audioDataL: audioDataL,
             audioDataR: audioDataR,
-            samplerate: samplerate,
+            samplesHash: wasmCalcHashSamples(fileHash, samplerate, speedFactor, resampleAlg, resampleBuf),
             timestamp: Date.now()
         });
     }
@@ -270,7 +274,7 @@ async function saveAudioSamplesToCache(fileHash, audioDataL, audioDataR, sampler
                 fileHash: fileHash,
                 audioDataL: null,
                 audioDataR: null,
-                samplerate: samplerate,
+                samplesHash: wasmCalcHashSamples(fileHash, samplerate, speedFactor, resampleAlg, resampleBuf),
                 pending: true,
                 createdAt: new Date().toISOString()
             });
@@ -308,7 +312,7 @@ async function saveAudioSamplesToCache(fileHash, audioDataL, audioDataR, sampler
                 fileHash: fileHash,
                 audioDataL: audioDataL,
                 audioDataR: audioDataR,
-                samplerate: samplerate,
+                samplesHash: wasmCalcHashSamples(fileHash, samplerate, speedFactor, resampleAlg, resampleBuf),
                 createdAt: new Date().toISOString()
             });
         } catch (e) { reject(e); return; }
@@ -362,7 +366,7 @@ async function getAudioSamplesFromCache(fileHash) {
             return {
                 audioDataL: cachedEntry.audioDataL,
                 audioDataR: cachedEntry.audioDataR,
-                samplerate: cachedEntry.samplerate
+                samplesHash: cachedEntry.samplesHash
             };
         }
     }
@@ -400,7 +404,7 @@ async function getAudioSamplesFromCache(fileHash) {
                     AUDIO_SAMPLES_CACHE.set(fileHash, {
                         audioDataL: result.audioDataL,
                         audioDataR: result.audioDataR,
-                        samplerate: result.samplerate,
+                        samplesHash: result.samplesHash,
                         timestamp: Date.now()
                     });
                 }
@@ -408,7 +412,7 @@ async function getAudioSamplesFromCache(fileHash) {
                 resolve({
                     audioDataL: result.audioDataL,
                     audioDataR: result.audioDataR,
-                    samplerate: result.samplerate
+                    samplesHash: result.samplesHash
                 });
             } else {
                 resolve(null);
@@ -470,9 +474,6 @@ async function clearAllAudioCache() {
             reject(event.target.error);
         };
     });
-}
-
-async function calculateFileHashLive(fileBank) {
 }
 
 
@@ -660,8 +661,8 @@ async function fileContentsLoad()
     // For audio files (not Live audio) - try to retrieve data from cache
     if (!isLiveAudio(item.hash)) {
         const cachedData = await getAudioSamplesFromCache(item.hash);
-        
-        if (cachedData) {
+
+        if ((cachedData) && (cachedData.samplesHash === wasmCalcHashSamples(item.hash, item.samplerate, item.speedFactor, item.resampleAlg, item.resampleBuf))) {
             // Data available in cache - use it
             itemAudioDataL = cachedData.audioDataL;
             itemAudioDataR = cachedData.audioDataR;
@@ -672,13 +673,17 @@ async function fileContentsLoad()
                 const blob = await getFileBlobByHash(item.hash);
                 if (!blob) throw new Error('No file in database');
                 
-                let resampleResult = await resampleReadFile(blob, item.samplerate, Math.abs(item.speedFactor));
+                let resampleResult = await resampleReadFile(blob, item.samplerate, Math.abs(item.speedFactor), item.resampleAlg, item.resampleBuf);
                 itemAudioDataL = resampleResult.dataL;
                 itemAudioDataR = resampleResult.dataR;
                 
                 // Save decoded data to cache for future use
                 try {
-                    await saveAudioSamplesToCache(item.hash, itemAudioDataL, itemAudioDataR, resampleResult.smp, item.speedFactor);
+                    await clearAudioCacheForFile(item.hash);
+                } catch (e) {
+                }
+                try {
+                    await saveAudioSamplesToCache(item.hash, itemAudioDataL, itemAudioDataR, /*resampleResult.smp*/item.samplerate, item.speedFactor, item.resampleAlg, item.resampleBuf);
                 } catch (e) {
                     updatePlaylistLengthByHash(item.hash, Math.min(itemAudioDataL.length, itemAudioDataR.length));
                 }
@@ -706,6 +711,8 @@ async function updatePlaylistStatusMeta() {
         item.name,
         item.samplerate,
         item.speedFactor,
+        item.resampleAlg,
+        item.resampleBuf,
         item.attrib + 128,
         item.length,
         item.hash,
@@ -725,6 +732,8 @@ async function updatePlaylistStatusLoad() {
         item.name,
         item.samplerate,
         item.speedFactor,
+        item.resampleAlg,
+        item.resampleBuf,
         item.attrib + 64,
         item.length,
         item.hash,
@@ -744,6 +753,8 @@ async function updatePlaylistStatusData() {
         item.name,
         item.samplerate,
         item.speedFactor,
+        item.resampleAlg,
+        item.resampleBuf,
         item.attrib,
         item.length,
         item.hash,
@@ -1254,6 +1265,14 @@ async function loadPlaylistForBank(bankNumber) {
             } else {
                 // All records retrieved, sort by order field
                 positions.sort((a, b) => (a.order || 0) - (b.order || 0));
+                for (let i = 0; i < positions.length; i++)
+                {
+                    positions[i].samplerate = isUnDef(positions[i].samplerate, 0);
+                    positions[i].speedFactor = isUnDef(positions[i].speedFactor, 1);
+                    positions[i].resampleAlg = isUnDef(positions[i].resampleAlg, 0);
+                    positions[i].resampleBuf = isUnDef(positions[i].resampleBuf, 100);
+                    positions[i].attrib = isUnDef(positions[i].attrib, 0);
+                }
                 resolve(positions);
             }
         };
@@ -1315,165 +1334,6 @@ async function saveLiveAudioToIndexedDB(liveAudioItem) {
             reject(event.target.error);
         };
     });
-}
-
-/**
- * Retrieves global information from wasmOsci from IndexedDB
- * @returns {Promise<string|null>} - Text of global information or null if no save exists
- */
-async function getGlobalOsciInfo() {
-    return new Promise((resolve, reject) => {
-        if (!db) {
-            resolve(null);
-            return;
-        }
-        
-        const transaction = db.transaction([SETTINGS_STORE_NAME], 'readonly');
-        const objectStore = transaction.objectStore(SETTINGS_STORE_NAME);
-        const request = objectStore.get(GLOBAL_OSCI_INFO_KEY);
-        
-        request.onsuccess = function(event) {
-            const result = event.target.result;
-            if (result) {
-                resolve(result.info);
-            } else {
-                resolve(null);
-            }
-        };
-        
-        request.onerror = function(event) {
-            reject(event.target.error);
-        };
-    });
-}
-
-/**
- * Saves global information from wasmOsci to IndexedDB
- * @param {string} info - Text of global information
- * @returns {Promise<void>}
- */
-async function saveGlobalOsciInfo(info) {
-    return new Promise((resolve, reject) => {
-        if (!db) {
-            resolve();
-            return;
-        }
-        
-        const transaction = db.transaction([SETTINGS_STORE_NAME], 'readwrite');
-        const objectStore = transaction.objectStore(SETTINGS_STORE_NAME);
-        
-        const osciInfoItem = {
-            id: GLOBAL_OSCI_INFO_KEY,
-            info: info,
-            updatedAt: new Date().toISOString()
-        };
-        
-        const request = objectStore.put(osciInfoItem);
-        
-        request.onsuccess = function() {
-            resolve();
-        };
-        
-        request.onerror = function(event) {
-            reject(event.target.error);
-        };
-    });
-}
-
-/**
- * Retrieves saved System Panel settings from IndexedDB
- * @returns {Promise<object|null>} - Object with settings (Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank) or null
- */
-async function getSystemSettings() {
-    return new Promise((resolve, reject) => {
-        if (!db) {
-            resolve(null);
-            return;
-        }
-        
-        const transaction = db.transaction([SETTINGS_STORE_NAME], 'readonly');
-        const objectStore = transaction.objectStore(SETTINGS_STORE_NAME);
-        const request = objectStore.get(SYSTEM_SETTINGS_KEY);
-        
-        request.onsuccess = function(event) {
-            const result = event.target.result;
-            if (result) {
-                resolve({
-                    decimate: result.decimate,
-                    audioBuffer: result.audioBuffer,
-                    audioVolume: result.audioVolume,
-                    playlistMode: result.playlistMode,
-                    listBank: result.listBank
-                });
-            } else {
-                resolve(null);
-            }
-        };
-        
-        request.onerror = function(event) {
-            reject(event.target.error);
-        };
-    });
-}
-
-/**
- * Saves System Panel settings to IndexedDB
- * @param {number} decimate - Decimate value
- * @param {number} audioBuffer - AudioBuffer value
- * @param {number} audioVolume - AudioVolume value (volume in %, range 0-200%)
- * @param {number} playlistMode - Playlist mode value (0, 1, 2)
- * @param {number} listBank - Bank selection value (0-9)
- * @returns {Promise<void>}
- */
-async function saveSystemSettings(decimate, audioBuffer, audioVolume, playlistMode, listBank) {
-    return new Promise((resolve, reject) => {
-        if (!db) {
-            resolve();
-            return;
-        }
-        
-        const transaction = db.transaction([SETTINGS_STORE_NAME], 'readwrite');
-        const objectStore = transaction.objectStore(SETTINGS_STORE_NAME);
-        
-        const settingsItem = {
-            id: SYSTEM_SETTINGS_KEY,
-            decimate: decimate,
-            audioBuffer: audioBuffer,
-            audioVolume: audioVolume,
-            playlistMode: playlistMode,
-            listBank: listBank,
-            updatedAt: new Date().toISOString()
-        };
-        
-        const request = objectStore.put(settingsItem);
-        
-        request.onsuccess = function() {
-            resolve();
-        };
-        
-        request.onerror = function(event) {
-            reject(event.target.error);
-        };
-    });
-}
-
-/**
- * Restores System Panel settings from IndexedDB
- * Returns object with restored values or null
- * @returns {Promise<object|null>} - Object with (decimate, audioBuffer, audioVolume, playlistMode, listBank) or null
- */
-async function restoreSystemSettings() {
-    const settings = await getSystemSettings();
-    if (settings) {
-        return {
-            decimate: settings.decimate,
-            audioBuffer: settings.audioBuffer,
-            audioVolume: settings.audioVolume,
-            playlistMode: settings.playlistMode,
-            listBank: settings.listBank
-        };
-    }
-    return null;
 }
 
 /**
@@ -1589,7 +1449,7 @@ dialogSamplerate.push([128000,176400,192000]);
  * dla nowo dodanych plików.
  * @returns {Promise<{samplerate: number, speedFactor: number, attrib: number}|null>} - Obiekt z wartościami lub null jeśli anulowano
  */
-function getAudioSettingsDialog(header, itemName, regularExpr, defaultSamplerate, defaultFactor, defaultAttrib, defaultName) {
+function getAudioSettingsDialog(header, itemName, regularExpr, defaultSamplerate, defaultFactor, defaultResampleAlgorithm, defaultResampleBufferSize, defaultAttrib, defaultName) {
     return new Promise(resolve => {
 
         let result = null;
@@ -1633,7 +1493,32 @@ function getAudioSettingsDialog(header, itemName, regularExpr, defaultSamplerate
 
         dialog_innerHTML += MSG_AUDIOSETTINGS_PROMPT_FACTOR + "<br>";
         dialog_innerHTML += "<input class=\"dialog-text\" type=\"number\" id=\"dialogFactor\"><br>";
+        dialog_innerHTML += "<table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\">";
+        dialog_innerHTML += "<tr>";
+        dialog_innerHTML += "<td style=\"padding:0;width:25.0%\"><button class=\"dialog-btn\" id=\"factor1\">1</button></td>";
+        dialog_innerHTML += "<td style=\"padding:0;width:25.0%\"><button class=\"dialog-btn\" id=\"factor2\">2</button></td>";
+        dialog_innerHTML += "<td style=\"padding:0;width:25.0%\"><button class=\"dialog-btn\" id=\"factor4\">4</button></td>";
+        dialog_innerHTML += "<td style=\"padding:0;width:25.0%\"><button class=\"dialog-btn\" id=\"factor8\">8</button></td>";
+        dialog_innerHTML += "</tr>";
+        dialog_innerHTML += "</table>";
         dialog_innerHTML += "<br>";
+
+        dialog_innerHTML += MSG_AUDIOSETTINGS_PROMPT_RESAMPLE_ALGORITHM + "<br>";
+        dialog_innerHTML += "<select class=\"dialog-text\" id=\"dialogDownsampleAlg\">";
+        dialog_innerHTML += "<option>Average (no buffer)</option>";
+        dialog_innerHTML += "<option>Eliminate: Area</option>";
+        dialog_innerHTML += "<option>Eliminate: Distance</option>";
+        dialog_innerHTML += "<option>Eliminate: TurnAngle</option>";
+        dialog_innerHTML += "<option>Eliminate: DetourRatio</option>";
+        dialog_innerHTML += "<option>Eliminate: DetourExcess</option>";
+        dialog_innerHTML += "<option>Eliminate: SED</option>";
+        dialog_innerHTML += "</select><br>";
+        dialog_innerHTML += "<br>";
+
+        dialog_innerHTML += MSG_AUDIOSETTINGS_PROMPT_RESAMPLE_BUFFER + "<br>";
+        dialog_innerHTML += "<input class=\"dialog-text\" type=\"number\" id=\"dialogDownsampleBuf\" min=\"3\" max=\"1000\"><br>";
+        dialog_innerHTML += "<br>";
+
         if (defaultAttrib >= 0)
         {
             dialog_innerHTML += MSG_AUDIOSETTINGS_PROMPT_ATTRIB + "<br>";
@@ -1643,6 +1528,7 @@ function getAudioSettingsDialog(header, itemName, regularExpr, defaultSamplerate
             dialog_innerHTML += "<input type=\"checkbox\" id=\"dialogAttrib3\"><label for=\"dialogAttrib3\">Invert Right</label><br>";
         }
         dialog_innerHTML += "<br>";
+
         dialog_innerHTML += "<table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\"><tr>";
         dialog_innerHTML += "<td width=\"50%\"><button class=\"dialog-btn\" id=\"dialogCloseOK\">OK</button></td>";
         dialog_innerHTML += "<td width=\"50%\"><button class=\"dialog-btn\" id=\"dialogCloseCancel\">Cancel</button></td>";
@@ -1692,6 +1578,13 @@ function getAudioSettingsDialog(header, itemName, regularExpr, defaultSamplerate
             dialog.querySelector("#dialogSamplerate").value = dialogSamplerate[dialogSamplerateIdx][2] + "";
         }
 
+
+        dialog.querySelector("#factor1").onclick = () => { dialog.querySelector("#dialogFactor").value = "1"; }
+        dialog.querySelector("#factor2").onclick = () => { dialog.querySelector("#dialogFactor").value = "2"; }
+        dialog.querySelector("#factor4").onclick = () => { dialog.querySelector("#dialogFactor").value = "4"; }
+        dialog.querySelector("#factor8").onclick = () => { dialog.querySelector("#dialogFactor").value = "8"; }
+
+
         
         if (itemName)
         {
@@ -1699,12 +1592,15 @@ function getAudioSettingsDialog(header, itemName, regularExpr, defaultSamplerate
         }
         if (regularExpr)
         {
-            const defaultPattern = '.*\\.(wav|flac|mp3|ogg|mp4|m4a|aac|webm)';
-            dialog.querySelector("#dialogFileExpr").value = defaultPattern;
+            dialog.querySelector("#dialogFileExpr").value = systemFileFilterPattern;
         }
         
         dialog.querySelector("#dialogSamplerate").value = defaultSamplerate;
         dialog.querySelector("#dialogFactor").value = defaultFactor;
+        dialog.querySelector("#dialogDownsampleAlg").selectedIndex = defaultResampleAlgorithm;
+        dialog.querySelector("#dialogDownsampleBuf").value = defaultResampleBufferSize;
+
+
         if (defaultAttrib >= 0)
         {
             dialog.querySelector("#dialogAttrib0").checked = (defaultAttrib & 1);
@@ -1744,13 +1640,20 @@ function getAudioSettingsDialog(header, itemName, regularExpr, defaultSamplerate
             }
 
             const parsedSpeedFactor = parseInt(dialog.querySelector("#dialogFactor").value, 10);
-            if (isNaN(parsedSpeedFactor) || parsedSpeedFactor == 0) {
+            if (isNaN(parsedSpeedFactor) || parsedSpeedFactor <= 0) {
                 alert(MSG_AUDIOSETTINGS_VERIFY_FACTOR);
                 return null;
             }
 
             lastSamplerate = parsedSamplerate;
             lastSpeedFactor = parsedSpeedFactor;
+
+            const parsedResampleAlgorithm = dialog.querySelector("#dialogDownsampleAlg").selectedIndex;
+            const parsedResampleBufferSize = parseInt(dialog.querySelector("#dialogDownsampleBuf").value);
+
+            lastResampleAlgorithm = parsedResampleAlgorithm;
+            lastResampleBufferSize = parsedResampleBufferSize;
+
             
             let parsedAttrib = 0;
             if (defaultAttrib >= 0)
@@ -1762,7 +1665,7 @@ function getAudioSettingsDialog(header, itemName, regularExpr, defaultSamplerate
                 lastAttrib = parsedAttrib;
             }
     
-            result = { samplerate: parsedSamplerate, speedFactor: parsedSpeedFactor, attrib: parsedAttrib, fileFilter: fileFilter, fileName: fileName };
+            result = { samplerate: parsedSamplerate, speedFactor: parsedSpeedFactor, resampleAlg: parsedResampleAlgorithm, resampleBuf: parsedResampleBufferSize, attrib: parsedAttrib, fileFilter: fileFilter, fileName: fileName };
             dialog.close();
         }
 
@@ -1817,7 +1720,7 @@ async function addLiveAudioItem() {
     return new Promise(async (resolve, reject) => {
         try {
             // Collect audio settings from the user (samplerate, speedFactor, attrib)
-            const audioSettings = await getAudioSettingsDialog(MSG_AUDIOSETTINGS_HEADER_NEWLIVE, true, false, lastSamplerate, lastSpeedFactor, lastAttrib, LIVE_AUDIO_NAME);
+            const audioSettings = await getAudioSettingsDialog(MSG_AUDIOSETTINGS_HEADER_NEWLIVE, true, false, lastSamplerate, lastSpeedFactor, lastResampleAlgorithm, lastResampleBufferSize, lastAttrib, LIVE_AUDIO_NAME);
             
             if (audioSettings === null) {
                 // User cancelled the audio settings dialog
@@ -1838,6 +1741,8 @@ async function addLiveAudioItem() {
                 samplerate: audioSettings.samplerate,
                 attrib: audioSettings.attrib,
                 speedFactor: audioSettings.speedFactor,
+                resampleAlg: audioSettings.resampleAlg,
+                resampleBuf: audioSettings.resampleBuf,
                 length: 0,
                 order: playlist.length,
                 createdAt: new Date().toISOString()
@@ -1956,7 +1861,7 @@ async function openFileFolderDialogAndAdd(isFolder) {
             // Po wyborze folderu, pobierz wyrażenie regularne od użytkownika
             try {
                 // Pobierz ustawienia audio (częstotliwość i współczynnik prędkości)
-                const audioSettings = await getAudioSettingsDialog((files.length > 1) ? MSG_AUDIOSETTINGS_HEADER_NEWDIR : MSG_AUDIOSETTINGS_HEADER_NEWFILE, files.length == 1, files.length > 1, lastSamplerate, lastSpeedFactor, lastAttrib, files[0].name);
+                const audioSettings = await getAudioSettingsDialog((files.length > 1) ? MSG_AUDIOSETTINGS_HEADER_NEWDIR : MSG_AUDIOSETTINGS_HEADER_NEWFILE, files.length == 1, files.length > 1, lastSamplerate, lastSpeedFactor, lastResampleAlgorithm, lastResampleBufferSize, lastAttrib, files[0].name);
                 
                 if (audioSettings === null) {
                     // Użytkownik anulował okno z ustawieniami audio
@@ -2114,74 +2019,34 @@ async function playlistSmp() {
     const currentItem = getCurrentPlaylistItem();
     let samplerateChanged = false;
     let speedFactorChanged = false;
-    const oldSamplerate = currentItem.samplerate;
-    const oldSpeedFactor = currentItem.speedFactor;
 
 
-    const audioSettings = await getAudioSettingsDialog(MSG_AUDIOSETTINGS_HEADER_MODIFY, true, false, currentItem.samplerate, currentItem.speedFactor, -1, currentItem.name);
+    const audioSettings = await getAudioSettingsDialog(MSG_AUDIOSETTINGS_HEADER_MODIFY, true, false, currentItem.samplerate, currentItem.speedFactor, currentItem.resampleAlg, currentItem.resampleBuf, -1, currentItem.name);
 
     if (audioSettings === null)
     {
         return;
     }
     
-    // Pierwsze okno: Zmiana nazwy pozycji
-    const newname = audioSettings.fileName;
-    
     // Jeśli użytkownik wprowadził zmianę nazwy (nie anulował i nazwa się różni)
-    if (newname !== null && newname !== currentItem.name) {
+    if (audioSettings.fileName !== null && audioSettings.fileName !== currentItem.name) {
         // Zaktualizuj nazwę bieżącej pozycji
-        playlist[currentPlaylistIndex].name = newname;
-        currentItem.name = newname;
-    } else if (newname === null) {
+        playlist[currentPlaylistIndex].name = audioSettings.fileName;
+        currentItem.name = audioSettings.fileName;
+    } else if (audioSettings.fileName === null) {
         // Użytkownik anulował - wyjście bez zmian
         return;
     }
+
+    playlist[currentPlaylistIndex].samplerate = audioSettings.samplerate;
+    currentItem.samplerate = audioSettings.samplerate;
+    playlist[currentPlaylistIndex].speedFactor = audioSettings.speedFactor;
+    currentItem.speedFactor = audioSettings.speedFactor;
+    playlist[currentPlaylistIndex].resampleAlg = audioSettings.resampleAlg;
+    currentItem.resampleAlg = audioSettings.resampleAlg;
+    playlist[currentPlaylistIndex].resampleBuf = audioSettings.resampleBuf;
+    currentItem.resampleBuf = audioSettings.resampleBuf;
     
-    // Drugie okno: Zmiana częstotliwości próbkowania
-    const newValue = audioSettings.samplerate;
-    
-    // Jeśli użytkownik wprowadził zmianę częstotliwości (nie anulował)
-    if (newValue !== null) {
-        // Spróbuj przekonwertować na liczbę
-        const parsedValue = parseInt(newValue, 10);
-        
-        // Sprawdź czy wartość jest poprawna (liczba całkowita, większa od 0)
-        if (!isNaN(parsedValue) && parsedValue >= 0) {
-            // Sprawdź czy częstotliwość uległa zmianie
-            if (parsedValue !== oldSamplerate) {
-                samplerateChanged = true;
-            }
-            
-            // Zaktualizuj częstotliwość próbkowania bieżącej pozycji
-            playlist[currentPlaylistIndex].samplerate = parsedValue;
-            currentItem.samplerate = parsedValue;
-        }
-    }
-    
-    // Trzecie okno: Zmiana współczynnika prędkości odtwarzania
-    const speedValue = audioSettings.speedFactor;
-    
-    // Jeśli użytkownik wprowadził zmianę współczynnika (nie anulował)
-    if (speedValue !== null) {
-        // Spróbuj przekonwertować na liczbę
-        const parsedSpeed = parseInt(speedValue, 10);
-        
-        // UKRYTA FUNKCJA DO TESTÓW: Obsługa ujemnych wartości speedFactor
-        // - speedFactor > 0: pełny dwuetapowy zapis próbek
-        // - speedFactor < 0: tylko pierwszy etap (blokada zapisu próbek)
-        // Sprawdź czy wartość jest poprawna (liczba całkowita, różna od 0)
-        if (!isNaN(parsedSpeed) && parsedSpeed !== 0) {
-            // Sprawdź czy współczynnik prędkości uległ zmianie
-            if (parsedSpeed !== oldSpeedFactor) {
-                speedFactorChanged = true;
-            }
-            
-            // Zaktualizuj współczynnik prędkości bieżącej pozycji
-            playlist[currentPlaylistIndex].speedFactor = parsedSpeed;
-            currentItem.speedFactor = parsedSpeed;
-        }
-    }
     
     // Zaktualizuj status i zapisz w bazie
     await updatePlaylistStatusMeta();
@@ -2198,7 +2063,9 @@ async function playlistSmp() {
         await updateFileInIndexedDB(currentItem.id, { 
             name: currentItem.name,
             samplerate: currentItem.samplerate,
-            speedFactor: currentItem.speedFactor
+            speedFactor: currentItem.speedFactor,
+            resampleAlg: currentItem.resampleAlg,
+            resampleBuf: currentItem.resampleBuf
         });
     }
     
@@ -2240,19 +2107,13 @@ async function playlistCopyToAll() {
     const currentItem = getCurrentPlaylistItem();
     
     
-    const audioSettings = await getAudioSettingsDialog(MSG_AUDIOSETTINGS_HEADER_FORALL, false, false, currentItem.samplerate, currentItem.speedFactor, currentItem.attrib, "");
+    const audioSettings = await getAudioSettingsDialog(MSG_AUDIOSETTINGS_HEADER_FORALL, false, false, currentItem.samplerate, currentItem.speedFactor, curritem.resampleAlg, curritem.resampleBuf, currentItem.attrib, "");
     
     if (audioSettings === null) {
         await updatePlaylistStatusMeta();
         return;
     }
     
-    // Pobierz parametry z bieżącej pozycji
-    const sourceSamplerate = audioSettings.samplerate;
-    const sourceSpeedFactor = audioSettings.speedFactor;
-    const sourceAttrib = audioSettings.attrib;
-
-
     await updatePlaylistStatusMeta();
     const currentPlaylistIndex0 = currentPlaylistIndex;
     
@@ -2263,25 +2124,30 @@ async function playlistCopyToAll() {
         await updatePlaylistStatusMeta();
         
         // Sprawdź które parametry uległy zmianie
-        const samplerateChanged = (item.samplerate !== sourceSamplerate);
-        const speedFactorChanged = (item.speedFactor !== sourceSpeedFactor);
-        const attribChanged = (item.attrib !== sourceAttrib);
+        let isChanged = false;
+        if (item.samplerate !== audioSettings.samplerate) isChanged = true;
+        if (item.speedFactor !== audioSettings.speedFactor) isChanged = true;
+        if (item.attrib !== audioSettings.attrib) isChanged = true;
         
         // Jeśli któreś parametry się różnią, zaktualizuj pozycję
-        if (samplerateChanged || speedFactorChanged || attribChanged) {
+        if (isChanged) {
             
             // Zaktualizuj parametry pozycji w playlistie
-            playlist[i].samplerate = sourceSamplerate;
-            playlist[i].speedFactor = sourceSpeedFactor;
-            playlist[i].attrib = sourceAttrib;
+            playlist[i].samplerate = audioSettings.samplerate;
+            playlist[i].speedFactor = audioSettings.speedFactor;
+            playlist[i].attrib = audioSettings.attrib;
+            playlist[i].resampleAlg = audioSettings.resampleAlg;
+            playlist[i].resampleBuf = audioSettings.resampleBuf;
             
             // Zaktualizuj rekord w IndexedDB
             // Wyczyść cache jeśli zmieniła się częstotliwość próbkowania lub współczynnik prędkości
             const clearCache = samplerateChanged || speedFactorChanged;
             await updateFileInIndexedDB(item.id, {
-                samplerate: sourceSamplerate,
-                speedFactor: sourceSpeedFactor,
-                attrib: sourceAttrib
+                samplerate: audioSettings.samplerate,
+                speedFactor: audioSettings.speedFactor,
+                attrib: audioSettings.attrib,
+                resampleAlg: audioSettings.resampleAlg,
+                resampleBuf: audioSettings.resampleBuf
             }, item.hash, clearCache);
         }
     }
@@ -2510,29 +2376,40 @@ async function updateFileInIndexedDB(id, updates, fileHash = null, clearCacheOnC
             const item = event.target.result;
             if (item) {
                 // Zapisz informację o tym które parametry uległy zmianie
+                let isChanged = false;
                 let samplerateChanged = false;
                 let speedFactorChanged = false;
-                const oldSamplerate = item.samplerate;
-                const oldSpeedFactor = item.speedFactor;
                 
                 // Zaktualizuj pola
                 if (updates.name !== undefined) {
                     item.name = updates.name;
                 }
                 if (updates.samplerate !== undefined) {
-                    item.samplerate = updates.samplerate;
-                    if (updates.samplerate !== oldSamplerate) {
-                        samplerateChanged = true;
+                    if (updates.samplerate !== item.samplerate) {
+                        isChanged = true;
                     }
+                    item.samplerate = updates.samplerate;
                 }
                 if (updates.attrib !== undefined) {
                     item.attrib = updates.attrib;
                 }
                 if (updates.speedFactor !== undefined) {
-                    item.speedFactor = updates.speedFactor;
-                    if (updates.speedFactor !== oldSpeedFactor) {
-                        speedFactorChanged = true;
+                    if (updates.speedFactor !== item.speedFactor) {
+                        isChanged = true;
                     }
+                    item.speedFactor = updates.speedFactor;
+                }
+                if (updates.resampleAlg !== undefined) {
+                    if (updates.resampleAlg !== item.resampleAlg) {
+                        isChanged = true;
+                    }
+                    item.resampleAlg = updates.resampleAlg;
+                }
+                if (updates.resampleBuf !== undefined) {
+                    if (updates.resampleBuf !== item.resampleBuf) {
+                        isChanged = true;
+                    }
+                    item.resampleBuf = updates.resampleBuf;
                 }
                 
                 // Zapisz zaktualizowany obiekt metadanych
@@ -2554,7 +2431,7 @@ async function updateFileInIndexedDB(id, updates, fileHash = null, clearCacheOnC
                         updateContentRequest.onsuccess = function() {
                             // Jeśli zmieniła się częstotliwość próbkowania lub współczynnik prędkości
                             // i flaga clearCacheOnChange jest ustawiona, wyczyść cache dla tego pliku
-                            if (clearCacheOnChange && newHash && (samplerateChanged || speedFactorChanged)) {
+                            if (clearCacheOnChange && newHash && isChanged) {
                                 clearAudioCacheForFile(newHash);
                             }
                             resolve();
@@ -2566,7 +2443,7 @@ async function updateFileInIndexedDB(id, updates, fileHash = null, clearCacheOnC
                     } else {
                         // Jeśli zmieniła się częstotliwość próbkowania lub współczynnik prędkości
                         // i flaga clearCacheOnChange jest ustawiona, wyczyść cache dla tego pliku
-                        if (clearCacheOnChange && fileHash && (samplerateChanged || speedFactorChanged)) {
+                        if (clearCacheOnChange && fileHash && isChanged) {
                             clearAudioCacheForFile(fileHash);
                         }
                         resolve();

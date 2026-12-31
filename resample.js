@@ -1,27 +1,15 @@
-// Algorithm 0 is average, algorithms 1 to 6 are different ways of queue removal
-let resampleAlgorithm = 0;
-let resampleBufferSize = 100;
 let resampleWavChunkBytes = 16 * 1024 * 1024;
 
 
 
-// resampleAlgorithm==1
+// Algorithm==1 - Triangle area determined by "prev", "current", "next" - Visvalingam-Whyatt algorithm
 function resampleCalcPriorityArea(prevX, prevY, currX, currY, nextX, nextY, gapPrev, gapNext)
 {
     const cross = (currX - prevX) * (nextY - prevY) - (currY - prevY) * (nextX - prevX);
     return 0.5 * Math.abs(cross);
 }
 
-// resampleAlgorithm==2
-function resampleCalcPrioritySED(prevX, prevY, currX, currY, nextX, nextY, gapPrev, gapNext)
-{
-    const r = gapPrev / (gapPrev + gapNext);                // point position in time between neighbors
-    const dx = currX - (prevX + (nextX - prevX) * r);
-    const dy = currY - (prevY + (nextY - prevY) * r);
-    return Math.sqrt(dx * dx + dy * dy);
-}
-
-// resampleAlgorithm==3
+// Algorithm==2 - The distance between the "current" point and the line from the "prev" to "next" point - Ramer-Douglas-Peucker algorithm
 function resampleCalcPriorityDistance(prevX, prevY, currX, currY, nextX, nextY, gapPrev, gapNext)
 {
     const cx = nextX - prevX, cy = nextY - prevY;
@@ -35,7 +23,7 @@ function resampleCalcPriorityDistance(prevX, prevY, currX, currY, nextX, nextY, 
     return Math.abs(cross) / Math.sqrt(c2);
 }
 
-// resampleAlgorithm==4
+// Algorithm==3 - The turn angle in the "current" point.
 function resampleCalcPriorityTurnAngle(prevX, prevY, currX, currY, nextX, nextY, gapPrev, gapNext)
 {
     const ax = currX - prevX, ay = currY - prevY;
@@ -46,7 +34,7 @@ function resampleCalcPriorityTurnAngle(prevX, prevY, currX, currY, nextX, nextY,
     return Math.atan2(Math.abs(cross), dot);
 }
 
-// resampleAlgorithm==5
+// Algorithm==4 - The ration of elongation route from "prev" to "next" via "current": ((from_prev_to_current + from_current_to_next) / (from_prev_to_next))
 function resampleCalcPriorityDetourRatio(prevX, prevY, currX, currY, nextX, nextY, gapPrev, gapNext)
 {
     const ax = currX - prevX, ay = currY - prevY;
@@ -55,17 +43,26 @@ function resampleCalcPriorityDetourRatio(prevX, prevY, currX, currY, nextX, next
     const a = Math.sqrt(ax * ax + ay * ay);
     const b = Math.sqrt(bx * bx + by * by);
     const c = Math.sqrt(cx * cx + cy * cy);
-    if (c === 0) return (a + b === 0) ? 1 : Infinity; // stationary / sharp turn
+    if (c === 0) return (a + b === 0) ? 1 : 1e+100; // stationary, sharp turn - very high number
     return (a + b) / c;
 }
 
-// resampleAlgorithm==6
+// Algorithm==5 - Difference between "prev_current_next" distance and "prev_next" distance
 function resampleCalcPriorityDetourExcess(prevX, prevY, currX, currY, nextX, nextY, gapPrev, gapNext)
 {
     const ax = currX - prevX, ay = currY - prevY;
     const bx = nextX - currX, by = nextY - currY;
     const cx = nextX - prevX, cy = nextY - prevY;
     return Math.sqrt(ax * ax + ay * ay) + Math.sqrt(bx * bx + by * by) - Math.sqrt(cx * cx + cy * cy);
+}
+
+// Algorithm==6 - Synchronized Euclidean Distance - The distance between the actual point and the interpolated point in the same moment in time.
+function resampleCalcPrioritySED(prevX, prevY, currX, currY, nextX, nextY, gapPrev, gapNext)
+{
+    const r = gapPrev / (gapPrev + gapNext);                // point position in time between neighbors
+    const dx = currX - (prevX + (nextX - prevX) * r);
+    const dy = currY - (prevY + (nextY - prevY) * r);
+    return Math.sqrt(dx * dx + dy * dy);
 }
 
 
@@ -80,7 +77,6 @@ let resampleProcessBufL = null;
 let resampleProcessBufR = null;
 let resampleProcessBufP = null;
 let resampleProcessBufT = null;
-let resampleProcessBufSize = 0;
 let resampleCalcPriorityFunc = null;
 
 function resampleCalcPriorityFuncWork(k)
@@ -88,51 +84,51 @@ function resampleCalcPriorityFuncWork(k)
     resampleProcessBufP[k] = resampleCalcPriorityFunc(resampleProcessBufL[k-1], resampleProcessBufR[k-1], resampleProcessBufL[k], resampleProcessBufR[k], resampleProcessBufL[k+1], resampleProcessBufR[k+1], resampleProcessBufT[k-1], resampleProcessBufT[k]);
 }
 
-function resamplePrepare(arraySize, factor)
+function resamplePrepare(arraySize, factor, resampleAlg, resampleBuf)
 {
     if (arraySize <= 0) return false;
-    resampleProcessBufSize = (Number.isInteger(resampleBufferSize) && resampleBufferSize >= 3) ? resampleBufferSize : 3;
+    const bufSize = (Number.isInteger(resampleBuf) && resampleBuf >= 3) ? resampleBuf : 3;
 
-    resampleProcessArrayOL = new Float32Array(resampleAlgorithm == 0 ? arraySize : (arraySize + resampleProcessBufSize));
-    resampleProcessArrayOR = new Float32Array(resampleAlgorithm == 0 ? arraySize : (arraySize + resampleProcessBufSize));
+    resampleProcessArrayOL = new Float32Array(arraySize);
+    resampleProcessArrayOR = new Float32Array(arraySize);
     resampleProcessFactor = factor;
     resampleProcessIndexO = 0;
     resampleProcessFactorCounter = 0;
 
     if (!(factor >= 1) || !Number.isInteger(factor)) throw new Error("Resampling factor must be an integer >= 1");
     
-    if (resampleAlgorithm == 0)
+    if (resampleAlg == 0)
     {
         return true;
     }
     
-    resampleProcessBufL = new Float32Array(resampleProcessBufSize);
-    resampleProcessBufR = new Float32Array(resampleProcessBufSize);
-    resampleProcessBufP = new Float64Array(resampleProcessBufSize);
-    resampleProcessBufT = new Uint32Array(resampleProcessBufSize);
+    resampleProcessBufL = new Float32Array(bufSize);
+    resampleProcessBufR = new Float32Array(bufSize);
+    resampleProcessBufP = new Float64Array(bufSize);
+    resampleProcessBufT = new Uint32Array(bufSize);
 
-    switch (resampleAlgorithm)
+    switch (resampleAlg)
     {
         case 1: resampleCalcPriorityFunc = resampleCalcPriorityArea; break;
-        case 2: resampleCalcPriorityFunc = resampleCalcPrioritySED; break;
-        case 3: resampleCalcPriorityFunc = resampleCalcPriorityDistance; break;
-        case 4: resampleCalcPriorityFunc = resampleCalcPriorityTurnAngle; break;
-        case 5: resampleCalcPriorityFunc = resampleCalcPriorityDetourRatio; break;
-        case 6: resampleCalcPriorityFunc = resampleCalcPriorityDetourExcess; break;
+        case 2: resampleCalcPriorityFunc = resampleCalcPriorityDistance; break;
+        case 3: resampleCalcPriorityFunc = resampleCalcPriorityTurnAngle; break;
+        case 4: resampleCalcPriorityFunc = resampleCalcPriorityDetourRatio; break;
+        case 5: resampleCalcPriorityFunc = resampleCalcPriorityDetourExcess; break;
+        case 6: resampleCalcPriorityFunc = resampleCalcPrioritySED; break;
     }
-    if (!resampleCalcPriorityFunc) throw new Error("Unknown resampling algorithm: " + resampleAlgorithm);
+    if (!resampleCalcPriorityFunc) throw new Error("Unknown resampling algorithm: " + resampleAlg);
 
 
 }
 
 
-function resampleProcess(arrayIL, arrayIR)
+function resampleProcess(arrayIL, arrayIR, resampleAlg, resampleBuf)
 {
     let arraySize = arrayIL.length;
     const arrLen = resampleProcessArrayOL.length;
 
     // Algorithm 0: simple average of `factor` consecutive samples
-    if (resampleAlgorithm == 0)
+    if (resampleAlg == 0)
     {
         const inv = 1 / resampleProcessFactor;
         for (let i = 0; i < arraySize; i++)
@@ -153,7 +149,7 @@ function resampleProcess(arrayIL, arrayIR)
         return;
     }
 
-    const bufSize = (Number.isInteger(resampleBufferSize) && resampleBufferSize >= 3) ? resampleBufferSize : 3;
+    const bufSize = (Number.isInteger(resampleBuf) && resampleBuf >= 3) ? resampleBuf : 3;
     const lastIdx = bufSize - 1;
     const lastIdx1 = lastIdx - 1;
 
@@ -175,6 +171,10 @@ function resampleProcess(arrayIL, arrayIR)
             resampleProcessArrayOL[resampleProcessIndexO] = resampleProcessBufL[0];
             resampleProcessArrayOR[resampleProcessIndexO] = resampleProcessBufR[0];
             resampleProcessIndexO++;
+            if (resampleProcessIndexO >= arrLen)
+            {
+                return;
+            }
 
             resampleProcessBufL.copyWithin(0, 1, bufSize);
             resampleProcessBufR.copyWithin(0, 1, bufSize);
@@ -213,26 +213,12 @@ function resampleProcess(arrayIL, arrayIR)
 
 function resampleFinish()
 {
-    if (resampleAlgorithm == 0) return;
 
-    const bufSize = (Number.isInteger(resampleBufferSize) && resampleBufferSize >= 3) ? resampleBufferSize : 3;
-    const arrLen = resampleProcessArrayOL.length;
-
-    for (let i = 0; i < bufSize; i++)
-    {
-        resampleProcessArrayOL[resampleProcessIndexO] = resampleProcessBufL[bufSize];
-        resampleProcessArrayOR[resampleProcessIndexO] = resampleProcessBufR[bufSize];
-        resampleProcessIndexO++;
-        if (resampleProcessIndexO >= arrLen)
-        {
-            return;
-        }
-    }
 }
 
 
 
-async function resampleReadFile(blob, samplerate, factor)
+async function resampleReadFile(blob, samplerate, factor, resampleAlg, resampleBuf)
 {
     if (!(samplerate > 0))
     {
@@ -268,8 +254,8 @@ async function resampleReadFile(blob, samplerate, factor)
         return  { smp: fileSamplerate, dataL: tempL_i, dataR: tempR_i };
     } else {
         const resampleArraySize = Math.floor(arrayLen / factor);
-        resamplePrepare(resampleArraySize, factor);
-        resampleProcess(tempL_i, tempR_i);
+        resamplePrepare(resampleArraySize, factor, resampleAlg, resampleBuf);
+        resampleProcess(tempL_i, tempR_i, resampleAlg, resampleBuf);
         resampleFinish();
         const arrayOL = resampleProcessArrayOL;
         const arrayOR = resampleProcessArrayOR;

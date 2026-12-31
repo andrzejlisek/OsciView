@@ -172,24 +172,6 @@ html, body {
     font-weight: bold;
 }
 
-.btn-start {
-    background-color: #000000;
-    color: white;
-}
-
-.btn-start:hover {
-    background-color: #000000;
-}
-
-.btn-stop {
-    background-color: #000000;
-    color: white;
-}
-
-.btn-stop:hover {
-    background-color: #000000;
-}
-
 /* Blocking panel */
 #loading-overlay {
     position: fixed;
@@ -226,7 +208,7 @@ canvas {
 
 dialog { margin: auto; padding: 16px; }
 dialog p, dialog input { }
-dialog button { padding: 10px 24px; }
+dialog button { padding: 10px 0px; }
 
 .dialog-span {
 }

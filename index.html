@@ -127,15 +127,16 @@
                 <button class="btn btn-action" data-action="A+">Buf+</button>
                 <button class="btn btn-action" data-action="Vol-">Vol-</button>
                 <button class="btn btn-action" data-action="Vol+">Vol+</button>
-                <button class="btn btn-action" data-action="PLM">PLM</button>
                 <button class="btn btn-action" data-action="Full">Full</button>
-                <button class="btn btn-action" data-action="Reset">Reset</button>
+               <!-- <button class="btn btn-action" data-action="Vectrex">Vectrex</button> -->
+                <button class="btn btn-action" data-action="Setup">Setup</button>
                 <button class="btn btn-switch" data-switch="panel1" data-panel-name="Player">System</button>
             </div>
         </div>
     </div>
 
     <script src="opengl.js"></script>
+    <script src="system.js"></script>
     <script src="wasmcore.js"></script>
     <script src="resample.js"></script>
     <script src="audio.js"></script>
@@ -149,11 +150,6 @@
         let animationId;
         let isRunning = false;
         let currentPanel = 'panel1';
-        let Decimate = 2;
-        let AudioBuffer = 4096;
-        let AudioVolume = 100; // Volume in percentage, range 0-400%, step 5%
-        let PlaylistMode = 0; // Playlist mode, values 0, 1, 2 (cyclic)
-        let ListBank = 0; // Bank selection, values 0-9
 
         // Function to handle fullscreen mode
         function toggleFullScreen() {
@@ -317,7 +313,7 @@
                 ListBank = n;
                 wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank);
                 if (typeof saveSystemSettings === 'function') {
-                    await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
+                    await saveSystemSettings().then(() => {
                     }).catch(error => {
                     });
                 }
@@ -643,7 +639,7 @@
                             
                             // Save new Decimate value to IndexedDB
                             if (typeof saveSystemSettings === 'function') {
-                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
+                                await saveSystemSettings().then(() => {
                                 }).catch(error => {
                                 });
                             }
@@ -661,7 +657,7 @@
                         
                         // Save new Decimate value to IndexedDB
                         if (typeof saveSystemSettings === 'function') {
-                            await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
+                            await saveSystemSettings().then(() => {
                             }).catch(error => {
                             });
                         }
@@ -680,7 +676,7 @@
                             
                             // Save new AudioBuffer value to IndexedDB
                             if (typeof saveSystemSettings === 'function') {
-                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
+                                await saveSystemSettings().then(() => {
                                 }).catch(error => {
                                 });
                             }
@@ -701,7 +697,7 @@
                         
                         // Save new AudioBuffer value to IndexedDB
                         if (typeof saveSystemSettings === 'function') {
-                            await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
+                            await saveSystemSettings().then(() => {
                             }).catch(error => {
                             });
                         }
@@ -724,7 +720,7 @@
                             
                             // Save new AudioVolume value to IndexedDB
                             if (typeof saveSystemSettings === 'function') {
-                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
+                                await saveSystemSettings().then(() => {
                                 }).catch(error => {
                                 });
                             }
@@ -743,7 +739,7 @@
                             
                             // Save new AudioVolume value to IndexedDB
                             if (typeof saveSystemSettings === 'function') {
-                                await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
+                                await saveSystemSettings().then(() => {
                                 }).catch(error => {
                                 });
                             }
@@ -755,31 +751,21 @@
                         }
                         // Handle Full button - toggle fullscreen mode
                         toggleFullScreen();
-                    } else if (action === 'Reset') {
+                    } else if (action === 'Setup') {
                         // Check if action is allowed for System panel and Reset button
-                        if (!wasmActionAllowed(panelNameForAction, 'Reset')) {
+                        if (!wasmActionAllowed(panelNameForAction, 'Setup')) {
                             return;
                         }
                         // Wait for complete stop, then perform action
-                        await waitForAudioStop();
-                        if (confirm(MSG_CONFIRM_RESET_DATABASE)) {
-                            wasmActionBlock(true);
-                            const loadingOverlay = document.getElementById('loading-overlay');
-                            if (loadingOverlay)
-                            {
-                                loadingOverlay.style.opacity = '0';
-                                loadingOverlay.style.visibility = 'visible';
-                                loadingOverlay.style.opacity = '1';
-                                loadingOverlay.style.transition = 'opacity 0.3s ease-out';
-                            }
-                            resetPlaylistDatabase().then(() => {
-                                location.reload();
-                                //const loadingOverlayText = document.getElementById('loading-text');
-                                //if (loadingOverlayText) {
-                                //    loadingOverlayText.textContent = "REFRESH PAGE";
-                                //}
-                            }).catch(error => {
-                            });
+                        wasmActionBlock(true);
+                        try
+                        {
+                            await waitForAudioStop();
+                            await systemSetup();
+                        }
+                        finally
+                        {
+                            wasmActionBlock(false);
                         }
                     } else if (action === 'Z-') {
                         // Check if action is allowed for Scope2 panel and Z- button
@@ -1021,21 +1007,33 @@
                             }).catch(error => {
                             });
                         }
-                    } else if (action === 'PLM') {
+                    } else if (action === 'Vectrex') {
                         // Check if action is allowed for System panel and PLM button
-                        if (!wasmActionAllowed(panelNameForAction, 'PLM')) {
+                        if (!wasmActionAllowed(panelNameForAction, 'Vectrex')) {
                             return;
                         }
-                        // Handle PLM button - cyclic change of PlaylistMode: 0, 1, 2
+
+                        wasmActionBlock(true);
+                        try
+                        {
+                            await waitForAudioStop();
+                            await vectrexSetup();
+                        }
+                        finally
+                        {
+                            wasmActionBlock(false);
+                        }
+
+                        /*// Handle PLM button - cyclic change of PlaylistMode: 0, 1, 2
                         PlaylistMode = (PlaylistMode + 1) % 4;
                         wasmSystem(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank);
 
                         // Save new PlaylistMode value to IndexedDB
                         if (typeof saveSystemSettings === 'function') {
-                            await saveSystemSettings(Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank).then(() => {
+                            await saveSystemSettings().then(() => {
                             }).catch(error => {
                             });
-                        }
+                        }*/
                     } else if (action === 'Bank0') {
                         await btnSetBank(panelNameForAction, 0);
                     } else if (action === 'Bank1') {
@@ -1063,31 +1061,15 @@
             });
         });
 
-        function isUnDef(val, def)
-        {
-            if (typeof val === "undefined") return def;
-            return val;
-        }
-
-        // Initialization after page start - simulates WebAssembly module loading
+        // Initialization after page start - WebAssembly module loading
         wasmInit(async function() {
             // Initialize playlist (including database initialization)
             await initPlaylist();
             
             // Restore System Panel settings from IndexedDB (Decimate, AudioBuffer, AudioVolume, PlaylistMode, ListBank)
-            if (typeof getSystemSettings === 'function') {
-                const systemSettings = await getSystemSettings();
-                if (systemSettings !== null) {
-                    
-                    // Restore Decimate, AudioBuffer, AudioVolume, PlaylistMode, and ListBank values
-                    Decimate = isUnDef(systemSettings.decimate, 2);
-                    AudioBuffer = isUnDef(systemSettings.audioBuffer, 4096);
-                    AudioVolume = isUnDef(systemSettings.audioVolume, 100);
-                    PlaylistMode = isUnDef(systemSettings.playlistMode, 0);
-                    ListBank = isUnDef(systemSettings.listBank, 0);
-                    
-                }
-            }
+            await restoreSystemSettings();
+
+            await systemColorSet();
             
             // After both operations complete (WebAssembly and IndexedDB):
             // Read global info from database and call wasmOsci

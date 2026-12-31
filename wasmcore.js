@@ -209,6 +209,10 @@ async function wasmCalcHashBlob(blob, chunkBytes = 4 * 1024 * 1024)
     return blob.size + "_" + ((crc1 ^ 0xFFFFFFFF) >>> 0) + "_" + ((crc2 ^ 0xFFFFFFFF) >>> 0);
 }
 
+function wasmCalcHashSamples(itemFileHash, itemSamplerate, itemSpeedFactor, itemResampleAlg, itemResampleBuf)
+{
+    return itemFileHash + "_" + itemSamplerate + "_" + itemSpeedFactor + "_" + itemResampleAlg + "_" + itemResampleBuf;
+}
 
 
 function wasmSetStatusPanel(panelId)
@@ -230,11 +234,11 @@ async function wasmSetStatusPlaylistAdd(itemIndex, itemCount, itemName)
     wasmAppBlockedStatus = "Adding: " + itemIndex + "/" + itemCount + ". " + itemName;
 }
 
-async function wasmSetStatusPlaylist(itemIndex, itemCount, itemName, itemSamplerate, itemSpeedFactor, itemAttrib, itemFileLength, itemFileHash, itemFileAudioRead, itemFileAudioL, itemFileAudioR, itemSampleratePlayback)
+async function wasmSetStatusPlaylist(itemIndex, itemCount, itemName, itemSamplerate, itemSpeedFactor, itemResampleAlg, itemResampleBuf, itemAttrib, itemFileLength, itemFileHash, itemFileAudioRead, itemFileAudioL, itemFileAudioR, itemSampleratePlayback)
 {
     if (!itemFileHash) itemFileHash = "" + itemFileHash + "";
     if (!itemName) itemName = "" + itemName + "";
-    const workHash = itemFileHash + "_" + itemSamplerate + "_" + itemSpeedFactor;
+    const workHash = wasmCalcHashSamples(itemFileHash, itemSamplerate, itemSpeedFactor, itemResampleAlg, itemResampleBuf);
 
     if (itemFileAudioRead)
     {

@@ -72,13 +72,15 @@ const MSG_AUDIOSETTINGS_PROMPT_REGEXP = 'Enter a regular expression to filter fi
                                       '- Test.*\\.mp3: MP3 files starting with "Test"<br>' +
                                       '- .*lines.*\\.wav: WAV files containing the word "lines"';
 const MSG_AUDIOSETTINGS_PROMPT_SAMPLERATE = "Playback samplerate<br>Enter value in Hz, e.g. 44100, 48000 or 0 for device default samplerate";
-const MSG_AUDIOSETTINGS_PROMPT_FACTOR = "Resample factor\nEnter an integer greater than 0";
+const MSG_AUDIOSETTINGS_PROMPT_FACTOR = "Downsample factor\nEnter an integer greater than 0";
 const MSG_AUDIOSETTINGS_PROMPT_ATTRIB = "Display attributes";
+const MSG_AUDIOSETTINGS_PROMPT_RESAMPLE_ALGORITHM = "Downsample algorithm";
+const MSG_AUDIOSETTINGS_PROMPT_RESAMPLE_BUFFER = "Eliminating queue size";
 
 const MSG_AUDIOSETTINGS_VERIFY_FILENAME = "Item name cannot be blank.";
 const MSG_AUDIOSETTINGS_VERIFY_REGEXP = "Invalid regular expression %1.";
 const MSG_AUDIOSETTINGS_VERIFY_SAMPLERATE = "Invalid playback sample rate value.\nEnter an integer greater than 0.";
-const MSG_AUDIOSETTINGS_VERIFY_FACTOR = "Invalid resample factor value.\nEnter an integer greater than 0.";
+const MSG_AUDIOSETTINGS_VERIFY_FACTOR = "Invalid downsample factor value.\nEnter an integer greater than 0.";
 
 
 const MSG_AUDIO_RECORDING_ERROR = 'Recording error:\n%1';
