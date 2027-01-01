@@ -239,7 +239,7 @@ async function resampleReadFile(blob, samplerate, factor, resampleAlg, resampleB
 
 
     let tempL_i, tempR_i, arrayLen;
-    const dec = blob.size > resampleWavChunkBytes ? await decodeWavInChunks(blob, fileSamplerate, factor) : null;
+    const dec = blob.size > resampleWavChunkBytes ? await decodeWavInChunks(blob, fileSamplerate, factor, resampleAlg, resampleBuf) : null;
     if (dec) {
         tempL_i = dec.L; tempR_i = dec.R; arrayLen = dec.length;
         factor = 1;
@@ -266,7 +266,7 @@ async function resampleReadFile(blob, samplerate, factor, resampleAlg, resampleB
 }
 
 
-async function decodeWavInChunks(blob, ctxRate, factor) {
+async function decodeWavInChunks(blob, ctxRate, factor, resampleAlg, resampleBuf) {
     try {
         const headBuf = await blob.slice(0, Math.min(blob.size, 1 << 20)).arrayBuffer();
         const dv = new DataView(headBuf);
@@ -344,7 +344,7 @@ async function decodeWavInChunks(blob, ctxRate, factor) {
         if (factor > 1)
         {
             // --- decoding in chunks ---
-            resamplePrepare(Math.round(est / factor), factor);
+            resamplePrepare(Math.round(est / factor), factor, resampleAlg, resampleBuf);
             const ctx = new OfflineAudioContext(2, 1, ctxRate);
             for (let off = 0; off < dataBytes; off += step) {
                 const len = Math.min(step, dataBytes - off);
@@ -353,7 +353,7 @@ async function decodeWavInChunks(blob, ctxRate, factor) {
                 const part = new Blob([header, blob.slice(dataStart + off, dataStart + off + len)]);
                 const buf = await ctx.decodeAudioData(await part.arrayBuffer());
                 const n = Math.min(buf.length, est - written);
-                resampleProcess(buf.getChannelData(0).subarray(0, n), buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0).subarray(0, n));
+                resampleProcess(buf.getChannelData(0).subarray(0, n), buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0).subarray(0, n), resampleAlg, resampleBuf);
                 written += n;
             }
             resampleFinish();
