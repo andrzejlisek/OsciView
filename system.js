@@ -355,38 +355,3 @@ async function systemSetup() {
     });
 }
 
-async function vectrexSetup() {
-    return new Promise(resolve => {
-
-        const dialog = document.createElement("dialog");
-        let dialog_innerHTML = "<b>Vectrex settings</b><br><br>";
-
-        dialog_innerHTML += "Not implemented yet<br>";
-
-        dialog_innerHTML += "<br>";
-        dialog_innerHTML += "<table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\"><tr>";
-        dialog_innerHTML += "<td width=\"50%\"><button class=\"dialog-btn\" id=\"dialogCloseOK\">OK</button></td>";
-        dialog_innerHTML += "<td width=\"50%\"><button class=\"dialog-btn\" id=\"dialogCloseCancel\">Cancel</button></td>";
-        dialog_innerHTML += "</tr></table>";
-
-        dialog.innerHTML = dialog_innerHTML;
-
-        dialog.querySelector("#dialogCloseOK").onclick = async () => {
-            dialog.close();
-        }
-
-        dialog.querySelector("#dialogCloseCancel").onclick = () => {
-            dialog.close();
-        }
-
-        dialog.onclose = () => {
-
-            dialog.remove();
-            resolve(null);
-        };
-
-        document.body.appendChild(dialog);
-        dialog.showModal();
-    });
-}
-

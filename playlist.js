@@ -659,7 +659,7 @@ async function fileContentsLoad()
     let itemAudioDataR = null;
     
     // For audio files (not Live audio) - try to retrieve data from cache
-    if (!isLiveAudio(item.hash)) {
+    if ((!isLiveAudio(item.hash)) && (!vectrexPlayback)) {
         const cachedData = await getAudioSamplesFromCache(item.hash);
 
         if ((cachedData) && (cachedData.samplesHash === wasmCalcHashSamples(item.hash, item.samplerate, item.speedFactor, item.resampleAlg, item.resampleBuf))) {
@@ -1236,8 +1236,8 @@ async function getMaxIdInBank(bankNumber) {
  */
 async function loadPlaylistForBank(bankNumber) {
     // Calculate the range for this bank
-    const minId = bankNumber * BANK_INDEX + 1;
-    const maxId = (bankNumber + 1) * BANK_INDEX;
+    const minId = (bankNumber >= 0) ? bankNumber * BANK_INDEX + 1 : 1;
+    const maxId = (bankNumber >= 0) ? (bankNumber + 1) * BANK_INDEX : 10 * BANK_INDEX;
     
     return new Promise((resolve, reject) => {
         if (!db) {
@@ -2107,7 +2107,7 @@ async function playlistCopyToAll() {
     const currentItem = getCurrentPlaylistItem();
     
     
-    const audioSettings = await getAudioSettingsDialog(MSG_AUDIOSETTINGS_HEADER_FORALL, false, false, currentItem.samplerate, currentItem.speedFactor, curritem.resampleAlg, curritem.resampleBuf, currentItem.attrib, "");
+    const audioSettings = await getAudioSettingsDialog(MSG_AUDIOSETTINGS_HEADER_FORALL, false, false, currentItem.samplerate, currentItem.speedFactor, currentItem.resampleAlg, currentItem.resampleBuf, currentItem.attrib, "");
     
     if (audioSettings === null) {
         await updatePlaylistStatusMeta();
@@ -2141,7 +2141,7 @@ async function playlistCopyToAll() {
             
             // Zaktualizuj rekord w IndexedDB
             // Wyczyść cache jeśli zmieniła się częstotliwość próbkowania lub współczynnik prędkości
-            const clearCache = samplerateChanged || speedFactorChanged;
+            const clearCache = true;
             await updateFileInIndexedDB(item.id, {
                 samplerate: audioSettings.samplerate,
                 speedFactor: audioSettings.speedFactor,
@@ -2470,6 +2470,7 @@ async function playPrepare(reverse)
     await updatePlaylistStatusLoad();
     await fileContentsLoad();
     await updatePlaylistStatusData();
+    await vectrexPlaybackStart(item);
     wasmCtrlPlay(item.samplerate, reverse);
 }
 

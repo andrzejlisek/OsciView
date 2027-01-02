@@ -55,12 +55,26 @@ function wasmCtrlPlay(samplerate, reverse)
     if (reverse)
     {
         wasmCtrlPlayState = 2;
-        wasmModule._audioControlPlay(1);
+        if (vectrexPlayback)
+        {
+            wasmModule._audioControlPlay(3);
+        }
+        else
+        {
+            wasmModule._audioControlPlay(1);
+        }
     }
     else
     {
         wasmCtrlPlayState = 1;
-        wasmModule._audioControlPlay(0);
+        if (vectrexPlayback)
+        {
+            wasmModule._audioControlPlay(2);
+        }
+        else
+        {
+            wasmModule._audioControlPlay(0);
+        }
     }
 }
 
@@ -257,9 +271,10 @@ async function wasmSetStatusPlaylist(itemIndex, itemCount, itemName, itemSampler
     const itemNameP = wasmModule._malloc(itemNameL);
     const workHashL = wasmModule.lengthBytesUTF8(workHash) + 1;
     const workHashP = wasmModule._malloc(workHashL);
+    const isLiveAudio = (workHash[2] === '_') || (workHash[2] === '?') || (vectrexIsGame(itemName));
     wasmModule.stringToUTF8(workHash, workHashP, workHashL);
     wasmModule.stringToUTF8(itemName, itemNameP, itemNameL);
-    wasmAudioChunkSize = wasmModule._setPlaylist(ListBank, itemIndex, itemCount, itemNameP, itemSamplerate, itemSpeedFactor, itemAttrib, workHashP, wasmCurrentAudLen, itemSampleratePlayback);
+    wasmAudioChunkSize = wasmModule._setPlaylist(ListBank, itemIndex, itemCount, itemNameP, itemSamplerate, itemSpeedFactor, itemAttrib, workHashP, wasmCurrentAudLen, itemSampleratePlayback, isLiveAudio);
     wasmModule._free(workHashP);
     wasmModule._free(itemNameP);
 }
@@ -348,6 +363,15 @@ function wasmTick(screenCtx, duration, channelL, channelR) {
     let heap = wasmModule.HEAPF32;
     heap.set(channelL.subarray(0, duration), wasmTickPtrL0);
     heap.set(channelR.subarray(0, duration), wasmTickPtrR0);
+    
+    if (vectrexPlayback)
+    {
+        gameControlRead();
+        wasmModule._vectrexPad(0, actionKeysState[ 0], actionKeysState[ 1], actionKeysState[ 2], actionKeysState[ 3]);
+        wasmModule._vectrexPad(1, actionKeysState[ 4], actionKeysState[ 5], actionKeysState[ 6], actionKeysState[ 7]);
+        wasmModule._vectrexPad(2, actionKeysState[ 8], actionKeysState[ 9], actionKeysState[10], actionKeysState[11]);
+        wasmModule._vectrexPad(3, actionKeysState[12], actionKeysState[13], actionKeysState[14], actionKeysState[15]);
+    }
 
     let temp = wasmModule._tick(duration, wasmTickPtrL, wasmTickPtrR);
 

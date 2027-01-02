@@ -9,6 +9,12 @@
 #include "srgb.cpp"
 #include "audiodata.h"
 
+#include "vectrex_e6809.h"
+#include "vectrex_vecx.h"
+#include "vectrex_osint.h"
+#include "vectrex_e8910.h"
+
+
 constexpr bool debugTestWaveform = false;
 constexpr bool debugPaintImage1 = true;
 constexpr bool debugPaintImage2 = true;
@@ -156,6 +162,17 @@ unsigned char colorValueToByteB[65536];
 
 
 
+
+static bool vectrexIsGame = false;
+static int vectrexSampleFactor = 1;
+static int vectrexProcessFactor = 1;
+resample vectrexRS;
+unsigned char vectrexMemoGame[32768];
+unsigned char vectrexMemoBios[8192];
+int vectrexMemoGameL = 0;
+
+
+
 void setDisplayTime1(char * str, int offset, int timeInSeconds)
 {
     int minutes = timeInSeconds / 60;
@@ -184,7 +201,7 @@ void setDisplayTime2(char * str, int offset, int timeInSeconds)
     str[offset + 1] = minDigit + '0';
     str[offset + 3] = secTens + '0';
     str[offset + 4] = secDigit + '0';
-    }
+}
 
 
 
@@ -320,12 +337,12 @@ void osciUpdateParams()
     }
     if ((playSamplerate > 0) && (osciT_ > 0.0f))
     {
-        float stepTime = static_cast<float>(osciP__) / static_cast<float>(playSamplerate);
+        float stepTime = static_cast<float>(osciP__) / static_cast<float>(playSamplerate * vectrexSampleFactor);
         osciT__ = exp(0 - stepTime * 1000.0f / osciT_);
         tickDecayVector.resize(osciP__);
         for (int i = 0; i < osciP__; i++)
         {
-            tickDecayVector[i] = 65535.0f * exp(-i * 1000.0f / (playSamplerate * osciT_));
+            tickDecayVector[i] = 65535.0f * exp(-i * 1000.0f / (playSamplerate * vectrexSampleFactor * osciT_));
         }
     }
     else
@@ -434,8 +451,32 @@ int pt0Y = 0;
 int pt1X = 0;
 int pt1Y = 0;
 
+
+
+static float *dataZ_R = nullptr;
+static float *dataZ_G = nullptr;
+static float *dataZ_B = nullptr;
+
+
 extern "C"
 {
+    void gameMemo(unsigned char * data, int dataL)
+    {
+        vectrexSampleFactor = 1;
+        vectrexProcessFactor = 1;
+
+        if (dataL > 0)
+        {
+            vectrexMemoGameL = dataL;
+            memcpy(vectrexMemoGame, data, dataL);
+        }
+        if (dataL < 0)
+        {
+            memset(vectrexMemoBios, 0, 8192);
+            memcpy(vectrexMemoBios, data, 0 - dataL);
+        }
+    }
+
     int audioLoadData(int pos, float * chunkL, float * chunkR)
     {
         if (pos < 0)
@@ -521,8 +562,39 @@ extern "C"
     }
 
 
-    void audioControlPlay(int reverse)
+    void audioControlPlay(int reverse0)
     {
+        int reverse = reverse0 & 1;
+        if (reverse0 & 2)
+        {
+            vectrexIsGame = true;
+            vectrexRS.prepare(vectrexSampleFactor, 0, 10);
+            
+            if (audioState == audioStateStop)
+            {
+                int audioPeriod = (int)(((double)(vectrexProcessFactor * vectrexSampleFactor * playSamplerate) / (46875.0)) + 0.5);
+                vectrex::setSampleDecimate(vectrexProcessFactor, audioPeriod);
+                vectrex::r.prepare(vectrexProcessFactor, 0, 0);
+                vectrex::setDrift(0, 0);
+                vectrex::e8910_init_sound();
+
+                memcpy(vectrex::rom, vectrexMemoBios, 8192);
+                
+                for (int i = 0; i < vectrexMemoGameL; i++)
+                {
+                    vectrex::set_cart(i, vectrexMemoGame[i]);
+                }
+                vectrex::set_cartSize(vectrexMemoGameL);
+
+                
+                vectrex::vecx_reset();
+            }
+        }
+        else
+        {
+            vectrexIsGame = false;
+            vectrexSampleFactor = 1;
+        }
         switch (audioState)
         {
             case audioStateStop:
@@ -537,6 +609,7 @@ extern "C"
                     audioPos = audioChunkSize;
                     audioState = audioStatePlayFwd;
                 }
+                osciUpdateParamsDuration = 65536;
                 break;
             case audioStatePauseFwd:
             case audioStatePauseRev:
@@ -577,10 +650,15 @@ extern "C"
         resizePrepareScreen();
         audioState = audioStateStop;
         audioPos = -1;
+        vectrexIsGame = false;
     }
 
     void audioControlSeek(int op, int val)
     {
+        if (vectrexIsGame)
+        {
+            return;
+        }
         bool isPlaying = ((audioState == audioStatePlayFwd)  || (audioState == audioStatePlayRev));
         bool isPaused  = ((audioState == audioStatePauseFwd) || (audioState == audioStatePauseRev));
         switch (op)
@@ -654,6 +732,51 @@ extern "C"
     }
 
 
+    bool vectrexPad1Btn1 = false;
+    bool vectrexPad1Btn2 = false;
+    bool vectrexPad1Btn3 = false;
+    bool vectrexPad1Btn4 = false;
+
+    void vectrexPad(int n, int b1, int b2, int b3, int b4)
+    {
+        switch (n)
+        {
+            case 0:
+                vectrex::alg_jch0 = (b3 != 0) ? 0x00 : (b4 != 0) ? 0xff : 0x80;
+                vectrex::alg_jch1 = (b2 != 0) ? 0x00 : (b1 != 0) ? 0xff : 0x80;
+                return;
+            case 1:
+                if (b1 == 0) {
+                    if (vectrexPad1Btn1) { vectrex::snd_regs[14] |= 0b00000001; vectrexPad1Btn1 = false; }
+                } else {
+                    if (!vectrexPad1Btn1) { vectrex::snd_regs[14] &= 0b11111110; vectrexPad1Btn1 = true; }
+                }
+                if (b2 == 0) {
+                    if (vectrexPad1Btn2) { vectrex::snd_regs[14] |= 0b00000010; vectrexPad1Btn2 = false; }
+                } else {
+                    if (!vectrexPad1Btn2) { vectrex::snd_regs[14] &= 0b11111101; vectrexPad1Btn2 = true; }
+                }
+                if (b3 == 0) {
+                    if (vectrexPad1Btn3) { vectrex::snd_regs[14] |= 0b00000100; vectrexPad1Btn3 = false; }
+                } else {
+                    if (!vectrexPad1Btn3) { vectrex::snd_regs[14] &= 0b11111011; vectrexPad1Btn3 = true; }
+                }
+                if (b4 == 0) {
+                    if (vectrexPad1Btn4) { vectrex::snd_regs[14] |= 0b00001000; vectrexPad1Btn4 = false; }
+                } else {
+                    if (!vectrexPad1Btn4) { vectrex::snd_regs[14] &= 0b11110111; vectrexPad1Btn4 = true; }
+                }
+                
+                return;
+            case 2:
+                vectrex::alg_jch2 = (b3 != 0) ? 0x00 : (b4 != 0) ? 0xff : 0x80;
+                vectrex::alg_jch3 = (b2 != 0) ? 0x00 : (b1 != 0) ? 0xff : 0x80;
+                return;
+            case 3:
+                return;
+        }
+    }
+
 
     /**
      * Tick function - processes a duration with left and right channel data
@@ -666,6 +789,21 @@ extern "C"
 
         if (osciUpdateParamsDuration != duration)
         {
+            if (dataZ_R != nullptr)
+            {
+                free(dataZ_R);
+                free(dataZ_G);
+                free(dataZ_B);
+            }
+            dataZ_R = (float*)malloc(duration * sizeof(float));
+            dataZ_G = (float*)malloc(duration * sizeof(float));
+            dataZ_B = (float*)malloc(duration * sizeof(float));
+            for (int i = 0; i < duration; i++)
+            {
+                dataZ_R[i] = 1.0;
+                dataZ_G[i] = 1.0;
+                dataZ_B[i] = 1.0;
+            }
             osciUpdateParamsDuration = duration;
             osciUpdateParams();
         }
@@ -703,6 +841,13 @@ extern "C"
             if ((audioState == audioStatePlayFwd) || (audioState == audioStatePlayRev))
             {
                 audioData_.audioDataPut(audioPos, dataL, dataR, duration);
+            } else if (vectrexIsGame)
+            {
+                std::fill(dataL, dataL + duration, 0.0f);
+                std::fill(dataR, dataR + duration, 0.0f);
+                std::fill(dataZ_R, dataZ_R + duration, 0.0f);
+                std::fill(dataZ_G, dataZ_G + duration, 0.0f);
+                std::fill(dataZ_B, dataZ_B + duration, 0.0f);
             }
         }
         
@@ -722,15 +867,44 @@ extern "C"
         }
 
         int osciPCounter = 0;
+        float * gameX = nullptr;
+        float * gameY = nullptr;
+        float * gameZ = nullptr;
+        if (vectrexIsGame)
+        {
+            durationLoop = vectrexSampleFactor;
+            if ((audioState == audioStatePlayFwd) || (audioState == audioStatePlayRev))
+            {
+                vectrex::vecx_emu(duration * vectrexSampleFactor);
+                gameX = vectrex::screenGetX();
+                gameY = vectrex::screenGetY();
+                gameZ = vectrex::screenGetZ();
+            }
+        }
         while (durationLoop > 0)
         {
-            if ((audioState == audioStatePlayFwd) || (audioState == audioStatePauseFwd))
+            if (vectrexIsGame)
             {
-                audioData_.audioDataGet(audioPos, dataL, dataR, duration);
+                if ((audioState == audioStatePlayFwd) || (audioState == audioStatePlayRev))
+                {
+                    memcpy(dataL, gameX, duration * sizeof(float));
+                    memcpy(dataR, gameY, duration * sizeof(float));
+                    memcpy(dataZ_G, gameZ, duration * sizeof(float));
+                    gameX += duration;
+                    gameY += duration;
+                    gameZ += duration;
+                }
             }
-            else if ((audioState == audioStatePlayRev) || (audioState == audioStatePauseRev))
+            else
             {
-                audioData_.audioDataGetRev(audioPos, dataL, dataR, duration);
+                if ((audioState == audioStatePlayFwd) || (audioState == audioStatePauseFwd))
+                {
+                    audioData_.audioDataGet(audioPos, dataL, dataR, duration);
+                }
+                else if ((audioState == audioStatePlayRev) || (audioState == audioStatePauseRev))
+                {
+                    audioData_.audioDataGetRev(audioPos, dataL, dataR, duration);
+                }
             }
         
             if (debugPaintImage1)
@@ -843,7 +1017,7 @@ extern "C"
                             const float tempR = osciInvR_ * renderDataR[i];
                             pt1X = (tempR - tempL) * osciH__2;
                             pt1Y = (tempR + tempL) * osciV__2;
-                            setLine(pt0X, pt0Y, pt1X, pt1Y, tickDecayVector[osciPCounter]);
+                            setLine(pt0X, pt0Y, pt1X, pt1Y, dataZ_G[i] * tickDecayVector[osciPCounter]);
                         }
                     }
                     else
@@ -864,7 +1038,7 @@ extern "C"
                         
                             pt1X = renderDataL[i] * scaleHL;
                             pt1Y = renderDataR[i] * scaleVR;
-                            setLine(pt0X, pt0Y, pt1X, pt1Y, tickDecayVector[osciPCounter]);
+                            setLine(pt0X, pt0Y, pt1X, pt1Y, dataZ_G[i] * tickDecayVector[osciPCounter]);
                         }
                     }
                 }
@@ -887,6 +1061,28 @@ extern "C"
                 {
                     return -1;
                 }
+            }
+
+        }
+
+        if (vectrexIsGame)
+        {
+            if ((audioState == audioStatePlayFwd) || (audioState == audioStatePlayRev))
+            {
+                float * sss = vectrex::screenGetS();
+                int ii = 0;
+                int l = duration * vectrexSampleFactor;
+                for (int i = 0; i < l; i++)
+                {
+                    if (vectrexRS.processSnd(sss[i]))
+                    {
+                        dataL[ii] = vectrexRS.processS;
+                        dataR[ii] = vectrexRS.processS;
+                        ii++;
+                    }
+                }
+
+                vectrex::screenDone(duration * vectrexSampleFactor);
             }
         }
 
@@ -1126,7 +1322,7 @@ extern "C"
     const char* osci(const char* op, int val) {
         constexpr const char* templateLoad = "Z_AR_LB_LW_T_S_DP_W_F_B_";
         constexpr const char* templateSave = "Z_AR_LB_LW_T_S_DP_W_F_B_%d_%d_%d_%d_%d_%d_%d_%d_%d_%d_";
-        if (val == 0)
+        if ((val == 0) && (op[0] != '?'))
         {
             bool paramsGood = true;
         
@@ -1232,6 +1428,20 @@ extern "C"
         }
         switch (op[0])
         {
+            case '?':
+                {
+                    if (op[1] == 'V')
+                    {
+                        if (op[2] == 'P')
+                        {
+                            vectrexProcessFactor = val;
+                        }
+                        if (op[2] == 'S')
+                        {
+                            vectrexSampleFactor = val;
+                        }
+                    }
+                }
             case 'C':
                 {
                     int colorR_ = (val >> 16) & 255;
@@ -1373,9 +1583,9 @@ extern "C"
     }
 
 
-    void setPlaylistTime(int itemIndex, int itemCount, const char * itemName, int samplerate, int lengthInSamples, bool loadingMsg, bool liveMsg)
+    void setPlaylistTime(int itemIndex, int itemCount, const char * itemName, int samplerate, int lengthInSamples, bool loadingMsg, int liveMsg)
     {
-        if (liveMsg)
+        if (liveMsg > 0)
         {
             std::snprintf(statusBar[0], statusBarSize, "0000,%d:%d/%d. %s", playlistBank, itemIndex, itemCount, itemName);
             return;
@@ -1410,15 +1620,13 @@ extern "C"
         }
     }
     
-    int setPlaylist(int itemBank, int itemIndex, int itemCount, const char * itemName, int itemSamplerate, int itemSpeedFactor, int itemAttrib, const char * itemFileHash, int itemLength, int itemSampleratePlayback)
+    int setPlaylist(int itemBank, int itemIndex, int itemCount, const char * itemName, int itemSamplerate, int itemSpeedFactor, int itemAttrib, const char * itemFileHash, int itemLength, int itemSampleratePlayback, int isLiveAudio)
     {
         playlistBank = itemBank;
         const char * itemAttrib1 = (itemAttrib & 1) ? "M-S" : "L-R";
         const char * itemAttrib2 = (itemAttrib & 2) ? "Swp" : "Str";
         const char * itemAttrib4 = (itemAttrib & 4) ? "L-inv" : "L-str";
         const char * itemAttrib8 = (itemAttrib & 8) ? "R-inv" : "R-str";
-
-        bool isLiveAudio = ((itemFileHash[2] == '_') || (itemFileHash[2] == '?'));
 
         if (itemAttrib >= 64)
         {

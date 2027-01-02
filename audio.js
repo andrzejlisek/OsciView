@@ -286,6 +286,8 @@ function stopHandler() {
     // Stop playback/recording
     isPlaying = false;
     isAudioLoopActive = false;
+
+    vectrexPlaybackStop();
     
     // Closing and cleaning up resources
     recordingToken++;
